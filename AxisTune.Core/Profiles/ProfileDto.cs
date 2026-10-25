@@ -82,6 +82,8 @@ public sealed class NamedProfileDto
 /// <summary>모든 프로파일과 활성 프로파일 ID를 담는 최상위 문서.</summary>
 public sealed class ProfileDocumentDto
 {
+    /// <summary>Null denotes the original versionless format (v1).</summary>
+    public int? SchemaVersion { get; set; }
     public string? ActiveProfileId { get; set; }
     public List<NamedProfileDto> Profiles { get; set; } = new();
 }

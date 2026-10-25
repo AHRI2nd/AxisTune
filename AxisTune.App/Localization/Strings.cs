@@ -25,6 +25,11 @@ internal static class Strings
         ["Warn_HideFailedNoHidHide"] = "원본 입력을 숨기지 못했습니다 — HidHide가 설치되어 있지 않습니다.",
         ["Slot_Known"] = "가상 패드: XInput 슬롯 {0}",
         ["Slot_Pending"] = "가상 패드: XInput 슬롯 확인 중… (게임이 읽으면 표시)",
+        ["Data_ProfileRecovered"] = "프로파일 파일에 잘못된 항목이 있어 복구했습니다. 원본 백업을 확인하세요.",
+        ["Data_ProfileReadOnly"] = "프로파일 파일을 읽을 수 없거나 더 새 버전입니다. 원본을 보존하기 위해 저장을 막았습니다.",
+        ["Data_SettingsRecovered"] = "설정 파일에 잘못된 값이 있어 복구했습니다. 원본 백업을 확인하세요.",
+        ["Data_SettingsReadOnly"] = "설정 파일을 읽을 수 없거나 더 새 버전입니다. 원본을 보존하기 위해 저장을 막았습니다.",
+        ["Data_ProfileLimit"] = "프로파일은 최대 128개까지 만들 수 있습니다.",
 
         // 배너
         ["Banner_DriversMissing"] = "⚠ 필수 드라이버가 설치되어 있지 않습니다. 드라이버 탭에서 설치하세요.",
@@ -166,6 +171,11 @@ internal static class Strings
         ["Warn_HideFailedNoHidHide"] = "Couldn't hide the original — HidHide is not installed.",
         ["Slot_Known"] = "Virtual pad: XInput slot {0}",
         ["Slot_Pending"] = "Virtual pad: detecting XInput slot… (shown once a game reads it)",
+        ["Data_ProfileRecovered"] = "Invalid profile data was recovered. Check the backup of the original file.",
+        ["Data_ProfileReadOnly"] = "The profile file is unreadable or from a newer version. Saving is disabled to preserve it.",
+        ["Data_SettingsRecovered"] = "Invalid settings were recovered. Check the backup of the original file.",
+        ["Data_SettingsReadOnly"] = "The settings file is unreadable or from a newer version. Saving is disabled to preserve it.",
+        ["Data_ProfileLimit"] = "You can create up to 128 profiles.",
 
         // Banner
         ["Banner_DriversMissing"] = "⚠ Required drivers are not installed. Install them in the Drivers tab.",

@@ -112,6 +112,7 @@ public static class ProfileSerializer
         var profile = CreateDefaultProfile("기본");
         return new ProfileDocumentDto
         {
+            SchemaVersion = 2,
             ActiveProfileId = profile.Id,
             Profiles = { profile },
         };

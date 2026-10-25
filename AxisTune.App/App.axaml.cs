@@ -26,6 +26,7 @@ public partial class App : Application
     private Size _lastClientSize;
     private bool _isExiting;
     private bool _engineShutDown;
+    private bool _canSaveSettings = true;
 
     public override void Initialize()
     {
@@ -39,9 +40,11 @@ public partial class App : Application
             // 창을 닫아도 앱이 종료되지 않도록(트레이 백그라운드 실행).
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
-            _settings = SettingsStore.Load();
+            var settingsLoad = SettingsStore.Load();
+            _settings = settingsLoad.Value;
+            _canSaveSettings = settingsLoad.CanSave;
             Localization.Localizer.Instance.SetLanguage(_settings.Language);
-            _viewModel = new MainViewModel(_engine, _settings);
+            _viewModel = new MainViewModel(_engine, _settings, settingsLoad.Status, _canSaveSettings);
 
             _mainWindow = new MainWindow { DataContext = _viewModel };
             RestoreWindowSize();
@@ -156,10 +159,15 @@ public partial class App : Application
     private void RestoreWindowSize()
     {
         if (_mainWindow is null) return;
-        if (_settings.WindowWidth is double w && w >= _mainWindow.MinWidth)
-            _mainWindow.Width = w;
-        if (_settings.WindowHeight is double h && h >= _mainWindow.MinHeight)
-            _mainWindow.Height = h;
+        var screen = _mainWindow.Screens.ScreenFromWindow(_mainWindow) ?? _mainWindow.Screens.Primary;
+        double availableWidth = screen is null ? 1440 : screen.WorkingArea.Width / screen.Scaling;
+        double availableHeight = screen is null ? 900 : screen.WorkingArea.Height / screen.Scaling;
+        double maxWidth = Math.Max(_mainWindow.MinWidth, availableWidth);
+        double maxHeight = Math.Max(_mainWindow.MinHeight, availableHeight);
+        if (_settings.WindowWidth is double w)
+            _mainWindow.Width = Math.Clamp(w, _mainWindow.MinWidth, maxWidth);
+        if (_settings.WindowHeight is double h)
+            _mainWindow.Height = Math.Clamp(h, _mainWindow.MinHeight, maxHeight);
     }
 
     private void SaveWindowSize()
@@ -171,7 +179,7 @@ public partial class App : Application
         if (size.Width <= 0 || size.Height <= 0) return;
         _settings.WindowWidth = size.Width;
         _settings.WindowHeight = size.Height;
-        SettingsStore.Save(_settings);
+        if (_canSaveSettings) SettingsStore.Save(_settings);
     }
 
     private void OnMainWindowClosing(object? sender, WindowClosingEventArgs e)

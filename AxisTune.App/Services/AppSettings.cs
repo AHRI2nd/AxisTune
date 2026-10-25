@@ -6,6 +6,9 @@ namespace AxisTune.App.Services;
 /// <summary>영구 저장되는 앱 설정(Stage 1 범위). 프로파일/매핑은 Stage 2~3에서 확장.</summary>
 public sealed class AppSettings
 {
+    /// <summary>Null denotes settings written before explicit schema versioning.</summary>
+    public int? SchemaVersion { get; set; }
+
     /// <summary>UI 언어.</summary>
     public AppLanguage Language { get; set; } = AppLanguage.Korean;
 

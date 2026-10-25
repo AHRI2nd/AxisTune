@@ -35,6 +35,10 @@ public partial class MainViewModel : ObservableObject
     private bool _suppressToggle;
     private bool _loadingProfile;
     private EngineStatus _lastStatus;
+    private bool _canSaveProfileDocument = true;
+    private bool _canSaveSettings = true;
+    private DocumentLoadStatus _settingsLoadStatus;
+    private bool _showProfileLoadWarning;
     private readonly MappingCaptureSession _mappingCapture = new();
     private MappingViewModel? _captureOwner;
 
@@ -62,6 +66,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private int languageIndex;
     [ObservableProperty] private string statusText = string.Empty;
     [ObservableProperty] private string statusDetail = string.Empty;
+    [ObservableProperty] private string documentWarningText = string.Empty;
     [ObservableProperty] private string statusColor = "#9AA0A6";
     [ObservableProperty] private string virtualSlotText = string.Empty;
     [ObservableProperty]
@@ -86,10 +91,16 @@ public partial class MainViewModel : ObservableObject
     private string _latestReleaseUrl = UpdateChecker.ReleasesPage;
     private UpdateInfo? _lastUpdate;
 
-    public MainViewModel(TuningEngine engine, AppSettings settings)
+    public MainViewModel(
+        TuningEngine engine,
+        AppSettings settings,
+        DocumentLoadStatus settingsLoadStatus = DocumentLoadStatus.Loaded,
+        bool canSaveSettings = true)
     {
         _engine = engine;
         _settings = settings;
+        _settingsLoadStatus = settingsLoadStatus;
+        _canSaveSettings = canSaveSettings;
 
         ViGEmDriver = new DriverStatusViewModel(
             DriverKind.ViGEmBus, "ViGEmBus", "Drv_ViGEm_Desc",
@@ -98,7 +109,10 @@ public partial class MainViewModel : ObservableObject
             DriverKind.HidHide, "HidHide", "Drv_HidHide_Desc",
             () => _engine.IsHidHideInstalled);
 
-        _document = ProfileDocumentStore.Load();
+        var profileLoad = ProfileDocumentStore.Load();
+        _document = profileLoad.Value;
+        _canSaveProfileDocument = profileLoad.CanSave;
+        _showProfileLoadWarning = profileLoad.Status is DocumentLoadStatus.RecoveredDefault or DocumentLoadStatus.AccessFailed or DocumentLoadStatus.UnsupportedVersion;
         _activeProfile = ResolveActiveProfile();
 
         foreach (var p in _document.Profiles)
@@ -119,6 +133,7 @@ public partial class MainViewModel : ObservableObject
         AutoEnableOnStartup = settings.AutoEnableOnStartup;
         CheckForUpdatesOnStartup = settings.CheckForUpdatesOnStartup;
         StatusText = Localizer.Instance.Get("Status_Ready");
+        RefreshDocumentWarning();
         _suppressToggle = false;
 
         _engine.StatusChanged += OnEngineStatusChanged;
@@ -134,7 +149,7 @@ public partial class MainViewModel : ObservableObject
         var lang = value == 1 ? AppLanguage.English : AppLanguage.Korean;
         Localizer.Instance.SetLanguage(lang);
         _settings.Language = lang;
-        SettingsStore.Save(_settings);
+        SaveSettings();
     }
 
     private void OnLanguageChanged()
@@ -148,6 +163,7 @@ public partial class MainViewModel : ObservableObject
         HidHideDriver.RefreshLocalized();
         OnPropertyChanged(nameof(CurrentVersionText));
         ApplyUpdateInfo(_lastUpdate, manual: false); // 업데이트 배너 문구 재현지화
+        RefreshDocumentWarning();
     }
 
     private NamedProfileDto ResolveActiveProfile()
@@ -229,6 +245,11 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void AddProfile()
     {
+        if (_document.Profiles.Count >= ProfileValidator.MaximumProfiles)
+        {
+            DocumentWarningText = Localizer.Instance.Get("Data_ProfileLimit");
+            return;
+        }
         var profile = ProfileSerializer.CreateDefaultProfile(
             Localizer.Instance.Format("Profile_NewName", _document.Profiles.Count + 1));
         _document.Profiles.Add(profile);
@@ -347,6 +368,7 @@ public partial class MainViewModel : ObservableObject
 
     private void SaveSoon()
     {
+        if (!_canSaveProfileDocument) return;
         _saveTimer.Stop();
         _saveTimer.Start();
     }
@@ -354,7 +376,25 @@ public partial class MainViewModel : ObservableObject
     private void OnSaveTick(object? sender, EventArgs e)
     {
         _saveTimer.Stop();
-        ProfileDocumentStore.Save(_document);
+        if (_canSaveProfileDocument) ProfileDocumentStore.Save(_document);
+    }
+
+    private void SaveSettings()
+    {
+        if (_canSaveSettings) SettingsStore.Save(_settings);
+    }
+
+    private void RefreshDocumentWarning()
+    {
+        string? key = _showProfileLoadWarning
+            ? (_canSaveProfileDocument ? "Data_ProfileRecovered" : "Data_ProfileReadOnly")
+            : _settingsLoadStatus switch
+            {
+                DocumentLoadStatus.RecoveredDefault => _canSaveSettings ? "Data_SettingsRecovered" : "Data_SettingsReadOnly",
+                DocumentLoadStatus.AccessFailed or DocumentLoadStatus.UnsupportedVersion => "Data_SettingsReadOnly",
+                _ => null,
+            };
+        DocumentWarningText = key is null ? string.Empty : Localizer.Instance.Get(key);
     }
 
     // ---- 장치 ----
@@ -418,7 +458,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (_suppressToggle) return;
         _settings.CheckForUpdatesOnStartup = value;
-        SettingsStore.Save(_settings);
+        SaveSettings();
     }
 
     [RelayCommand]
@@ -475,13 +515,13 @@ public partial class MainViewModel : ObservableObject
         _settings.LastDeviceInstanceId = value.InstanceId;
         _settings.LastDeviceName = value.Name;
         _settings.LastDevicePath = value.DevicePath;
-        SettingsStore.Save(_settings);
+        SaveSettings();
     }
 
     partial void OnSelectedTabIndexChanged(int value)
     {
         _settings.LastTab = value;
-        SettingsStore.Save(_settings);
+        SaveSettings();
 
         // 튜닝(1)·매핑(2) 탭에서 게임패드 라이브 프리뷰를 켠다.
         bool diagram = value is 1 or 2;
@@ -587,21 +627,21 @@ public partial class MainViewModel : ObservableObject
         if (_suppressToggle) return;
         StartupManager.SetEnabled(value);
         _settings.RunAtStartup = value;
-        SettingsStore.Save(_settings);
+        SaveSettings();
     }
 
     partial void OnMinimizeToTrayOnCloseChanged(bool value)
     {
         if (_suppressToggle) return;
         _settings.MinimizeToTrayOnClose = value;
-        SettingsStore.Save(_settings);
+        SaveSettings();
     }
 
     partial void OnAutoEnableOnStartupChanged(bool value)
     {
         if (_suppressToggle) return;
         _settings.AutoEnableOnStartup = value;
-        SettingsStore.Save(_settings);
+        SaveSettings();
     }
 
     private void OnEngineStatusChanged(EngineStatus status)

@@ -35,6 +35,8 @@
                                IsVisible="{Binding StatusDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <TextBlock Text="{Binding VirtualSlotText}" FontSize="12" Foreground="#4C8DF6"
                                IsVisible="{Binding VirtualSlotText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding DocumentWarningText}" FontSize="12" Foreground="#FFD479" TextWrapping="Wrap"
+                               IsVisible="{Binding DocumentWarningText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
                     <TextBlock Text="{l:Loc Header_Driver}" VerticalAlignment="Center" Foreground="#C8CCD0" />

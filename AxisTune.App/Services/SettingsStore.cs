@@ -1,4 +1,4 @@
-using System.IO;
+using System.Text;
 using System.Text.Json;
 
 namespace AxisTune.App.Services;
@@ -11,22 +11,54 @@ public static class SettingsStore
 
     private static readonly string FilePath = Path.Combine(Dir, "settings.json");
 
-    public static AppSettings Load()
+    public static DocumentLoadResult<AppSettings> Load() => LoadFrom(FilePath);
+
+    internal static DocumentLoadResult<AppSettings> LoadFrom(string path)
     {
         try
         {
-            if (File.Exists(FilePath))
-            {
-                string json = File.ReadAllText(FilePath);
-                var settings = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings);
-                if (settings is not null) return settings;
-            }
+            string json = ReadBounded(path);
+            var settings = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings);
+            if (settings?.SchemaVersion is > SettingsValidator.CurrentSchemaVersion)
+                return new(new AppSettings(), DocumentLoadStatus.UnsupportedVersion, false,
+                    $"Settings schema {settings.SchemaVersion} is newer than supported schema {SettingsValidator.CurrentSchemaVersion}.");
+
+            var validation = SettingsValidator.ValidateAndNormalize(settings);
+            if (!validation.WasModified)
+                return new(validation.Settings, DocumentLoadStatus.Loaded, true);
+
+            bool backedUp = TryBackup(path);
+            return new(validation.Settings, DocumentLoadStatus.RecoveredDefault, backedUp,
+                validation.Detail ?? "Settings contained invalid values and were normalized.");
         }
-        catch
+        catch (UnauthorizedAccessException ex)
         {
-            // 손상/접근 불가 시 기본값으로 진행.
+            return new(new AppSettings(), DocumentLoadStatus.AccessFailed, false, ex.Message);
         }
-        return new AppSettings();
+        catch (FileNotFoundException)
+        {
+            return new(new AppSettings { SchemaVersion = SettingsValidator.CurrentSchemaVersion }, DocumentLoadStatus.Missing, true);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return new(new AppSettings { SchemaVersion = SettingsValidator.CurrentSchemaVersion }, DocumentLoadStatus.Missing, true);
+        }
+        catch (IOException ex)
+        {
+            return new(new AppSettings(), DocumentLoadStatus.AccessFailed, false, ex.Message);
+        }
+        catch (Exception ex) when (ex is JsonException or DecoderFallbackException or InvalidDataException)
+        {
+            bool backedUp = false;
+            try
+            {
+                if (new FileInfo(path).Length <= MaximumDocumentBytes)
+                    backedUp = TryBackup(path);
+            }
+            catch { }
+            return new(new AppSettings(), DocumentLoadStatus.RecoveredDefault, backedUp,
+                backedUp ? "The settings document was corrupt; its original was backed up." : "The settings document was corrupt and could not be backed up.");
+        }
     }
 
     public static void Save(AppSettings settings)
@@ -34,6 +66,7 @@ public static class SettingsStore
         try
         {
             Directory.CreateDirectory(Dir);
+            settings.SchemaVersion = SettingsValidator.CurrentSchemaVersion;
             string json = JsonSerializer.Serialize(settings, SettingsJsonContext.Default.AppSettings);
             File.WriteAllText(FilePath, json);
         }
@@ -41,5 +74,30 @@ public static class SettingsStore
         {
             // 저장 실패는 무시(다음 저장 시 재시도).
         }
+    }
+
+    private const int MaximumDocumentBytes = 4 * 1024 * 1024;
+
+    private static string ReadBounded(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length > MaximumDocumentBytes)
+            throw new InvalidDataException("Settings document exceeds the 4 MiB limit.");
+        byte[] buffer = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(buffer);
+        if (stream.ReadByte() != -1)
+            throw new InvalidDataException("Settings document changed while being read or exceeds the 4 MiB limit.");
+        return new UTF8Encoding(false, true).GetString(buffer);
+    }
+
+    private static bool TryBackup(string path)
+    {
+        try
+        {
+            string backup = $"{path}.corrupt-{DateTime.UtcNow:yyyyMMddTHHmmssfff}-{Guid.NewGuid():N}.bak";
+            File.Copy(path, backup, overwrite: false);
+            return true;
+        }
+        catch { return false; }
     }
 }

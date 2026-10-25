@@ -22,7 +22,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | F12 | Xbox 360 VID/PID filter hides physical controller | 07 | Virtual-device ancestry/identity tests; Xbox 360 hardware | Blocked | this commit; see git log |
 | F13 | Hotplug can select stale or ambiguous device | 08 | Hotplug/identity/ambiguous-selection tests; USB/BT/Joy-Con | HardwarePending | this commit; see git log |
 | F14 | Rumble remains active across disable/disconnect | 08 | Rumble epoch and zero-before-close tests; device validation | HardwarePending | this commit; see git log |
-| F15 | Structurally invalid but parseable profile can crash startup | 10 | Null/limit/schema/migration validation tests | Open | pending |
+| F15 | Structurally invalid but parseable profile can crash startup | 10 | Null/limit/schema/migration validation tests | CodeVerified | this commit; see git log |
 | F16 | Non-atomic settings persistence and lost exit flush | 12 | Atomic replace/failure/exit debounce tests | Open | pending |
 | F17 | Stale mapping capture can overwrite active profile | 09 | Capture generation/profile-switch race tests | CodeVerified | this commit; see git log |
 | F18 | Invalid axis ranges and overlapping deadzones | 11 | Axis invariant boundary tests | Open | pending |
@@ -63,6 +63,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | 07 | `fix: enforce one input mode and identify virtual devices safely` | this commit; see git log | Release build 0 warnings/0 errors. VirtualDeviceIdentityTests added; focused attempt failed to load AxisTune.Output.dll under Code Integrity (0x800711C7), so tests are not claimed as passed. Device-path/parent hardware-ID identity work is enumeration-only; physical Xbox 360 and hot-plug matrix remain for Task 23. |
 | 08 | `fix: reconcile hotplug selection and stop stale rumble` | this commit; see git log | Release build 0 warnings/0 errors; focused device lifecycle and rumble tests 8/8. USB/BT/Joy-Con and physical rumble evidence remains for Task 23. |
 | 09 | `fix: scope binding capture to the active mapping session` | this commit; see git log | Release build 0 warnings/0 errors; App.Tests 48/48; Core.Tests 31/31. Capture replacement, stale cancel and profile/mapping generation cases are covered. UI/hardware interaction remains for Task 23. |
+| 10 | `fix: validate profile documents before runtime loading` | this commit; see git log | Release build 0 warnings/0 errors; App.Tests 58/58; Core.Tests 31/31. Covers null structures, bad enums/limits, corrupt-file backup, versionless migration, future-schema write protection and settings bounds. Multi-monitor/DPI behavior remains for Task 23. |
 | 09 | `fix: scope binding capture to the active mapping session` | pending | Capture generation tests. |
 | 10 | `fix: validate profile documents before runtime loading` | pending | Schema, limits, corruption and migration tests. |
 | 11 | `fix: enforce axis invariants and calibrate raw mappings` | pending | Axis, curve and raw calibration boundary tests. |
