@@ -178,9 +178,9 @@ public sealed class CurveEditor : Control
         else
         {
             // 이웃 X 사이로 제한(단조 X 보장).
-            float left = pts[_dragIndex - 1].X + 0.001f;
-            float right = pts[_dragIndex + 1].X - 0.001f;
-            vx = Math.Clamp(vx, left, right);
+            if (!CurveEditPolicy.TryConstrainInteriorX((float)vx, pts[_dragIndex - 1].X, pts[_dragIndex + 1].X, out float constrainedX))
+                return;
+            vx = constrainedX;
         }
 
         point.X = (float)vx;
@@ -202,6 +202,11 @@ public sealed class CurveEditor : Control
         base.OnDoubleTapped(e);
         var pts = Points;
         if (pts is null || pts.Count < 2) return;
+        if (pts.Count >= CurveDefinition.MaximumPoints)
+        {
+            e.Handled = true;
+            return;
+        }
 
         // 더블탭 위치에 내부 제어점 추가(끝점 사이).
         var (vx, vy) = ToValue(e.GetPosition(this));
@@ -210,7 +215,14 @@ public sealed class CurveEditor : Control
         int insert = pts.Count - 1;
         for (int i = 1; i < pts.Count; i++)
         {
-            if (vx < pts[i].X) { insert = i; break; }
+            if (vx < pts[i].X)
+            {
+                if (!CurveEditPolicy.TryConstrainInteriorX((float)vx, pts[i - 1].X, pts[i].X, out float constrainedX))
+                    return;
+                vx = constrainedX;
+                insert = i;
+                break;
+            }
         }
         pts.Insert(insert, new CurveControlPoint((float)vx, (float)vy));
         e.Handled = true;

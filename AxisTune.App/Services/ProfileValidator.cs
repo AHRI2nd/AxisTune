@@ -108,7 +108,7 @@ public static class ProfileValidator
                 axis.Kind = defaults.Axes[i].Kind;
                 axisChanged = true;
             }
-            if (!float.IsFinite(axis.InputMin) || !float.IsFinite(axis.InputMax) || axis.InputMin < 0 || axis.InputMax > 1 || axis.InputMax <= axis.InputMin)
+            if (!float.IsFinite(axis.InputMin) || !float.IsFinite(axis.InputMax) || axis.InputMin < 0 || axis.InputMax > 1 || axis.InputMax - axis.InputMin < AxisConfig.MinimumSpan)
             {
                 axis.InputMin = defaults.Axes[i].InputMin;
                 axis.InputMax = defaults.Axes[i].InputMax;
@@ -124,7 +124,7 @@ public static class ProfileValidator
                 axis.OuterDeadzone = 0;
                 axisChanged = true;
             }
-            if (axis.InnerDeadzone + axis.OuterDeadzone >= 1)
+            if (axis.InnerDeadzone + axis.OuterDeadzone > 0.999f)
             {
                 axis.InnerDeadzone = 0;
                 axis.OuterDeadzone = 0;
@@ -178,6 +178,14 @@ public static class ProfileValidator
             points[^1].X = 1f;
             modified = true;
         }
+        for (int i = 1; i < points.Count; i++)
+        {
+            if (points[i].X - points[i - 1].X < CurveDefinition.MinimumPointGap)
+            {
+                axis.Curve = fallback;
+                return true;
+            }
+        }
         return modified;
     }
 
@@ -193,6 +201,14 @@ public static class ProfileValidator
         var buttons = mapping.Buttons.Where(b => b is not null && b.PhysicalButton >= 0 && b.PhysicalButton < MaximumMappingEntries && Enum.IsDefined(b.Target)).Take(MaximumMappingEntries).ToList();
         var hats = mapping.Hats.Where(h => h is not null && h.Hat >= 0 && h.Hat < MaximumMappingEntries && IsValidHat(h.Direction) && Enum.IsDefined(h.Target)).Take(MaximumMappingEntries).ToList();
         var axes = mapping.Axes.Where(a => a is not null && a.PhysicalAxis >= 0 && a.PhysicalAxis < MaximumMappingEntries && Enum.IsDefined(a.Target)).Take(MaximumMappingEntries).ToList();
+        foreach (var axis in axes)
+        {
+            if (!Enum.IsDefined(axis.Calibration))
+            {
+                axis.Calibration = RawAxisCalibrationMode.LegacySigned;
+                modified = true;
+            }
+        }
         int remaining = MaximumMappingEntries;
         buttons = buttons.Take(remaining).ToList(); remaining -= buttons.Count;
         hats = hats.Take(remaining).ToList(); remaining -= hats.Count;

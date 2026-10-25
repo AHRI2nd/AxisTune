@@ -200,25 +200,25 @@
                                     <StackPanel Spacing="4">
                                         <Grid ColumnDefinitions="Auto,*,Auto">
                                             <TextBlock Grid.Column="0" Text="{l:Loc Tune_InputMin}" Width="86" FontSize="12" />
-                                            <Slider Grid.Column="1" Minimum="0" Maximum="0.95" Value="{Binding InputMin}" />
+                                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding InputMinMaximum}" Value="{Binding InputMin}" />
                                             <TextBlock Grid.Column="2" Width="40" TextAlignment="Right" FontSize="12"
                                                        Text="{Binding InputMin, StringFormat='{}{0:P0}'}" />
                                         </Grid>
                                         <Grid ColumnDefinitions="Auto,*,Auto">
                                             <TextBlock Grid.Column="0" Text="{l:Loc Tune_InputMax}" Width="86" FontSize="12" />
-                                            <Slider Grid.Column="1" Minimum="0.05" Maximum="1" Value="{Binding InputMax}" />
+                                            <Slider Grid.Column="1" Minimum="{Binding InputMaxMinimum}" Maximum="1" Value="{Binding InputMax}" />
                                             <TextBlock Grid.Column="2" Width="40" TextAlignment="Right" FontSize="12"
                                                        Text="{Binding InputMax, StringFormat='{}{0:P0}'}" />
                                         </Grid>
                                         <Grid ColumnDefinitions="Auto,*,Auto">
                                             <TextBlock Grid.Column="0" Text="{l:Loc Tune_InnerDeadzone}" Width="86" FontSize="12" />
-                                            <Slider Grid.Column="1" Minimum="0" Maximum="0.9" Value="{Binding InnerDeadzone}" />
+                                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding InnerDeadzoneMaximum}" Value="{Binding InnerDeadzone}" />
                                             <TextBlock Grid.Column="2" Width="40" TextAlignment="Right" FontSize="12"
                                                        Text="{Binding InnerDeadzone, StringFormat='{}{0:P0}'}" />
                                         </Grid>
                                         <Grid ColumnDefinitions="Auto,*,Auto">
                                             <TextBlock Grid.Column="0" Text="{l:Loc Tune_OuterDeadzone}" Width="86" FontSize="12" />
-                                            <Slider Grid.Column="1" Minimum="0" Maximum="0.9" Value="{Binding OuterDeadzone}" />
+                                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding OuterDeadzoneMaximum}" Value="{Binding OuterDeadzone}" />
                                             <TextBlock Grid.Column="2" Width="40" TextAlignment="Right" FontSize="12"
                                                        Text="{Binding OuterDeadzone, StringFormat='{}{0:P0}'}" />
                                         </Grid>
@@ -302,13 +302,20 @@
                                       <ItemsControl.ItemTemplate>
                                           <DataTemplate x:DataType="vm:BindingRowViewModel">
                                               <Border CornerRadius="6" Padding="8,4" Margin="0,1" Classes.highlighted="{Binding IsHighlighted}">
-                                                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                                                       <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                           <TextBlock Text="{Binding Label}" />
                                                           <TextBlock Text="{Binding BindingText}" FontSize="11" Foreground="#9AA0A6" />
                                                       </StackPanel>
-                                                      <Button Grid.Column="1" Content="{Binding CaptureLabel}" Command="{Binding BindCommand}" />
-                                                      <Button Grid.Column="2" Content="✕" Command="{Binding ClearCommand}" />
+                                                      <ComboBox Grid.Column="1" Width="132" SelectedIndex="{Binding CalibrationIndex}">
+                                                          <ComboBoxItem Content="{l:Loc Map_CalibLegacy}" />
+                                                          <ComboBoxItem Content="{l:Loc Map_CalibFull}" />
+                                                          <ComboBoxItem Content="{l:Loc Map_CalibPositive}" />
+                                                          <ComboBoxItem Content="{l:Loc Map_CalibNegative}" />
+                                                          <ComboBoxItem Content="{l:Loc Map_CalibRestMax}" />
+                                                      </ComboBox>
+                                                      <Button Grid.Column="2" Content="{Binding CaptureLabel}" Command="{Binding BindCommand}" />
+                                                      <Button Grid.Column="3" Content="✕" Command="{Binding ClearCommand}" />
                                                   </Grid>
                                               </Border>
                                           </DataTemplate>

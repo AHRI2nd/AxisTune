@@ -41,11 +41,16 @@ public readonly struct AxisBinding
     public readonly int PhysicalAxis;
     public readonly AxisChannel Target;
     public readonly bool Invert;
-    public AxisBinding(int physicalAxis, AxisChannel target, bool invert)
+    public readonly RawAxisCalibrationMode Calibration;
+    public AxisBinding(int physicalAxis, AxisChannel target, bool invert,
+        RawAxisCalibrationMode calibration = RawAxisCalibrationMode.LegacySigned)
     {
+        if (!Enum.IsDefined(target)) throw new ArgumentOutOfRangeException(nameof(target));
+        if (!Enum.IsDefined(calibration)) throw new ArgumentOutOfRangeException(nameof(calibration));
         PhysicalAxis = physicalAxis;
         Target = target;
         Invert = invert;
+        Calibration = calibration;
     }
 }
 
@@ -55,8 +60,6 @@ public readonly struct AxisBinding
 /// </summary>
 public sealed class ControllerMapping
 {
-    private const float AxisScale = 1f / 32767f;
-
     private readonly ButtonBinding[] _buttons;
     private readonly HatBinding[] _hats;
     private readonly AxisBinding[] _axes;
@@ -104,15 +107,30 @@ public sealed class ControllerMapping
             int idx = ab[i].PhysicalAxis;
             if ((uint)idx >= (uint)raw.Axes.Length) continue;
 
-            float v = raw.Axes[idx] * AxisScale;
-            if (v < -1f) v = -1f; else if (v > 1f) v = 1f;
-            if (ab[i].Invert) v = -v;
+            var binding = ab[i];
+            float v = RawAxisCalibration.Normalize(raw.Axes[idx], binding.Calibration);
 
-            var ch = ab[i].Target;
+            var ch = binding.Target;
             if (ch is AxisChannel.LeftTrigger or AxisChannel.RightTrigger)
-                state.SetAxis(ch, v * 0.5f + 0.5f); // [-1,1] → [0,1] (정지 시 완전 해제 가정)
+            {
+                float trigger = binding.Calibration switch
+                {
+                    RawAxisCalibrationMode.LegacySigned or RawAxisCalibrationMode.FullSignedRange => v * 0.5f + 0.5f,
+                    RawAxisCalibrationMode.NegativeHalf => -v,
+                    _ => v,
+                };
+                if (binding.Invert) trigger = 1f - trigger;
+                state.SetAxis(ch, Math.Clamp(trigger, 0f, 1f));
+            }
             else
-                state.SetAxis(ch, v);
+            {
+                if (binding.Calibration is RawAxisCalibrationMode.PositiveHalf or RawAxisCalibrationMode.RestAtMaximum)
+                    v = Math.Abs(v);
+                else if (binding.Calibration == RawAxisCalibrationMode.NegativeHalf)
+                    v = -Math.Abs(v);
+                if (binding.Invert) v = -v;
+                state.SetAxis(ch, Math.Clamp(v, -1f, 1f));
+            }
         }
     }
 }

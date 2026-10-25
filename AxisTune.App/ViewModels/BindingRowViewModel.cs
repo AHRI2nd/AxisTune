@@ -17,6 +17,7 @@ public partial class BindingRowViewModel : ObservableObject
     public AxisChannel Axis { get; init; }
 
     [ObservableProperty] private string bindingText = "(none)";
+    [ObservableProperty] private RawAxisCalibrationMode calibration = RawAxisCalibrationMode.LegacySigned;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CaptureLabel))]
@@ -29,13 +30,16 @@ public partial class BindingRowViewModel : ObservableObject
 
     private readonly Action<BindingRowViewModel> _bind;
     private readonly Action<BindingRowViewModel> _clear;
+    private readonly Action<BindingRowViewModel>? _calibrationChanged;
 
     private BindingRowViewModel(bool isAxis,
-        Action<BindingRowViewModel> bind, Action<BindingRowViewModel> clear)
+        Action<BindingRowViewModel> bind, Action<BindingRowViewModel> clear,
+        Action<BindingRowViewModel>? calibrationChanged = null)
     {
         IsAxis = isAxis;
         _bind = bind;
         _clear = clear;
+        _calibrationChanged = calibrationChanged;
     }
 
     public static BindingRowViewModel ForButton(string labelKey, XboxButton button,
@@ -43,8 +47,25 @@ public partial class BindingRowViewModel : ObservableObject
         => new(false, bind, clear) { LabelKey = labelKey, Button = button };
 
     public static BindingRowViewModel ForAxis(string labelKey, AxisChannel axis,
-        Action<BindingRowViewModel> bind, Action<BindingRowViewModel> clear)
-        => new(true, bind, clear) { LabelKey = labelKey, Axis = axis };
+        Action<BindingRowViewModel> bind, Action<BindingRowViewModel> clear,
+        Action<BindingRowViewModel> calibrationChanged)
+        => new(true, bind, clear, calibrationChanged) { LabelKey = labelKey, Axis = axis };
+
+    public int CalibrationIndex
+    {
+        get => (int)Calibration;
+        set
+        {
+            if (!Enum.IsDefined((RawAxisCalibrationMode)value)) return;
+            Calibration = (RawAxisCalibrationMode)value;
+        }
+    }
+
+    partial void OnCalibrationChanged(RawAxisCalibrationMode value)
+    {
+        OnPropertyChanged(nameof(CalibrationIndex));
+        if (IsAxis) _calibrationChanged?.Invoke(this);
+    }
 
     public void RefreshLocalized()
     {

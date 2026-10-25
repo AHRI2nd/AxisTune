@@ -7,6 +7,8 @@ namespace AxisTune.Core.Curves;
 public sealed class CurveDefinition
 {
     public const int DefaultResolution = 1024;
+    public const float MinimumPointGap = 0.001f;
+    public const int MaximumPoints = 256;
 
     private readonly CurvePoint[] _points; // X 오름차순 정렬, 길이 >= 2
 
@@ -18,12 +20,24 @@ public sealed class CurveDefinition
         CurveInterpolation interpolation = CurveInterpolation.MonotoneCubic)
     {
         if (points is null) throw new ArgumentNullException(nameof(points));
-        if (points.Count < 2) throw new ArgumentException("최소 2개의 제어점이 필요합니다.", nameof(points));
+        if (points.Count < 2 || points.Count > MaximumPoints)
+            throw new ArgumentException($"제어점은 2~{MaximumPoints}개여야 합니다.", nameof(points));
+        if (!Enum.IsDefined(interpolation))
+            throw new ArgumentOutOfRangeException(nameof(interpolation));
+        if (points[0].X != 0f || points[^1].X != 1f)
+            throw new ArgumentException("곡선의 양 끝점 X는 0과 1이어야 합니다.", nameof(points));
 
         var arr = new CurvePoint[points.Count];
         for (int i = 0; i < points.Count; i++)
-            arr[i] = new CurvePoint(Clamp01(points[i].X), Clamp01(points[i].Y));
-        Array.Sort(arr, static (a, b) => a.X.CompareTo(b.X));
+        {
+            var point = points[i];
+            if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) ||
+                point.X < 0f || point.X > 1f || point.Y < 0f || point.Y > 1f)
+                throw new ArgumentOutOfRangeException(nameof(points), "곡선 좌표는 유한한 [0,1] 값이어야 합니다.");
+            if (i > 0 && point.X - points[i - 1].X < MinimumPointGap)
+                throw new ArgumentException("곡선 제어점은 X 오름차순이며 최소 간격 이상이어야 합니다.", nameof(points));
+            arr[i] = point;
+        }
 
         _points = arr;
         Interpolation = interpolation;
@@ -129,7 +143,7 @@ public sealed class CurveDefinition
         return t;
     }
 
-    private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+    private static float Clamp01(float value) => value < 0f ? 0f : (value > 1f ? 1f : value);
 
     // ---- 프리셋 ----
 

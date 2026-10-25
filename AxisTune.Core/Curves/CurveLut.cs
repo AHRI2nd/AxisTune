@@ -23,6 +23,7 @@ public sealed class CurveLut
     /// <summary>입력 x([0,1])에 대한 곡선 출력([0,1])을 보간하여 반환.</summary>
     public float Evaluate(float x)
     {
+        if (!float.IsFinite(x)) return 0f;
         if (x <= 0f) return _table[0];
         if (x >= 1f) return _table[_maxIndex];
 

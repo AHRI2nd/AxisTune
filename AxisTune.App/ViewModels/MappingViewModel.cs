@@ -30,7 +30,7 @@ public partial class MappingViewModel : ObservableObject
     };
 
     private readonly Dictionary<XboxButton, (CaptureKind Kind, int Index, HatDirection Dir)> _buttons = new();
-    private readonly Dictionary<AxisChannel, (int Index, bool Invert)> _axes = new();
+    private readonly Dictionary<AxisChannel, (int Index, bool Invert, RawAxisCalibrationMode Calibration)> _axes = new();
 
     public ObservableCollection<BindingRowViewModel> ButtonRows { get; } = new();
     public ObservableCollection<BindingRowViewModel> AxisRows { get; } = new();
@@ -56,7 +56,7 @@ public partial class MappingViewModel : ObservableObject
         foreach (var t in ButtonTargets)
             ButtonRows.Add(BindingRowViewModel.ForButton(t.LabelKey, t.Button, BeginBind, ClearBinding));
         foreach (var t in AxisTargets)
-            AxisRows.Add(BindingRowViewModel.ForAxis(t.LabelKey, t.Axis, BeginBind, ClearBinding));
+            AxisRows.Add(BindingRowViewModel.ForAxis(t.LabelKey, t.Axis, BeginBind, ClearBinding, OnAxisCalibrationChanged));
     }
 
     /// <summary>언어 변경 시 라벨·바인딩 텍스트를 다시 현지화.</summary>
@@ -75,7 +75,12 @@ public partial class MappingViewModel : ObservableObject
         {
             foreach (var b in dto.Buttons) _buttons[b.Target] = (CaptureKind.Button, b.PhysicalButton, default);
             foreach (var h in dto.Hats) _buttons[h.Target] = (CaptureKind.Hat, h.Hat, h.Direction);
-            foreach (var a in dto.Axes) _axes[a.Target] = (a.PhysicalAxis, a.Invert);
+            foreach (var a in dto.Axes)
+            {
+                _axes[a.Target] = (a.PhysicalAxis, a.Invert, a.Calibration);
+                var row = AxisRows.FirstOrDefault(r => r.Axis == a.Target);
+                if (row is not null) row.CalibrationIndex = (int)a.Calibration;
+            }
         }
         RefreshAll();
     }
@@ -91,7 +96,13 @@ public partial class MappingViewModel : ObservableObject
                 dto.Hats.Add(new HatBindingDto { Hat = kv.Value.Index, Direction = kv.Value.Dir, Target = kv.Key });
         }
         foreach (var kv in _axes)
-            dto.Axes.Add(new AxisBindingDto { PhysicalAxis = kv.Value.Index, Target = kv.Key, Invert = kv.Value.Invert });
+            dto.Axes.Add(new AxisBindingDto
+            {
+                PhysicalAxis = kv.Value.Index,
+                Target = kv.Key,
+                Invert = kv.Value.Invert,
+                Calibration = kv.Value.Calibration,
+            });
         return dto;
     }
 
@@ -149,7 +160,7 @@ public partial class MappingViewModel : ObservableObject
         else
         {
             if (cap.Kind == CaptureKind.Axis)
-                _axes[row.Axis] = (cap.Index, cap.Sign < 0);
+                _axes[row.Axis] = (cap.Index, cap.Sign < 0, row.Calibration);
             else
                 return; // 버튼/햇은 축 타깃에 매핑하지 않음
         }
@@ -172,6 +183,13 @@ public partial class MappingViewModel : ObservableObject
         if (row.IsAxis) _axes.Remove(row.Axis);
         else _buttons.Remove(row.Button);
         RefreshRow(row);
+        RaiseChanged();
+    }
+
+    private void OnAxisCalibrationChanged(BindingRowViewModel row)
+    {
+        if (!_axes.TryGetValue(row.Axis, out var binding)) return;
+        _axes[row.Axis] = (binding.Index, binding.Invert, row.Calibration);
         RaiseChanged();
     }
 

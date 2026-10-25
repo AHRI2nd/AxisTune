@@ -57,6 +57,7 @@ public sealed class AxisBindingDto
     public int PhysicalAxis { get; set; }
     public AxisChannel Target { get; set; }
     public bool Invert { get; set; }
+    public RawAxisCalibrationMode Calibration { get; set; } = RawAxisCalibrationMode.LegacySigned;
 }
 
 public sealed class ControllerMappingDto

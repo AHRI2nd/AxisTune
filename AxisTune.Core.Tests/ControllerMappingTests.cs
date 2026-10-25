@@ -82,7 +82,7 @@ public class ControllerMappingTests
         var original = new ControllerMapping(
             new[] { new ButtonBinding(1, XboxButton.B) },
             new[] { new HatBinding(0, HatDirection.Left, XboxButton.DpadLeft) },
-            new[] { new AxisBinding(3, AxisChannel.RightStickX, true) });
+            new[] { new AxisBinding(3, AxisChannel.RightStickX, true, RawAxisCalibrationMode.RestAtMaximum) });
 
         var dto = ProfileSerializer.FromControllerMapping(original);
         var restored = ProfileSerializer.ToControllerMapping(dto);
@@ -90,6 +90,7 @@ public class ControllerMappingTests
         Assert.Equal(XboxButton.B, restored.Buttons[0].Target);
         Assert.Equal(HatDirection.Left, restored.Hats[0].Direction);
         Assert.True(restored.Axes[0].Invert);
+        Assert.Equal(RawAxisCalibrationMode.RestAtMaximum, restored.Axes[0].Calibration);
         Assert.Equal(AxisChannel.RightStickX, restored.Axes[0].Target);
     }
 

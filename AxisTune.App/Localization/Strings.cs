@@ -105,6 +105,11 @@ internal static class Strings
         ["Map_Btn"] = "버튼 {0}",
         ["Map_Hat"] = "햇 {0} {1}",
         ["Map_Axis"] = "축 {0}{1}",
+        ["Map_CalibLegacy"] = "기존 ± 축",
+        ["Map_CalibFull"] = "전체 범위",
+        ["Map_CalibPositive"] = "+ 반쪽(0 정지)",
+        ["Map_CalibNegative"] = "− 반쪽(0 정지)",
+        ["Map_CalibRestMax"] = "최대값 정지",
         ["MapT_LS"] = "LS(누름)",
         ["MapT_RS"] = "RS(누름)",
 
@@ -251,6 +256,11 @@ internal static class Strings
         ["Map_Btn"] = "Button {0}",
         ["Map_Hat"] = "Hat {0} {1}",
         ["Map_Axis"] = "Axis {0}{1}",
+        ["Map_CalibLegacy"] = "Legacy ± axis",
+        ["Map_CalibFull"] = "Full range",
+        ["Map_CalibPositive"] = "+ half (0 rest)",
+        ["Map_CalibNegative"] = "− half (0 rest)",
+        ["Map_CalibRestMax"] = "Maximum is rest",
         ["MapT_LS"] = "LS (press)",
         ["MapT_RS"] = "RS (press)",
 

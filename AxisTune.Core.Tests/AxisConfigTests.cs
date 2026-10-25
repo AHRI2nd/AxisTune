@@ -83,11 +83,8 @@ public class AxisConfigTests
     }
 
     [Fact]
-    public void DegenerateInputRange_DoesNotThrowOrNaN()
+    public void DegenerateInputRange_IsRejected()
     {
-        var cfg = new AxisConfig(AxisKind.Unipolar, inputMin: 0.8f, inputMax: 0.8f);
-        float y = cfg.Process(0.8f);
-        Assert.False(float.IsNaN(y));
-        Assert.InRange(y, 0f, 1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AxisConfig(AxisKind.Unipolar, inputMin: 0.8f, inputMax: 0.8f));
     }
 }

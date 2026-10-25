@@ -11,6 +11,7 @@ namespace AxisTune.Core.Axis;
 /// </summary>
 public sealed class AxisConfig
 {
+    public const float MinimumSpan = 0.001f;
     public AxisKind Kind { get; }
 
     /// <summary>입력 보정 하한 [0,1). 이 값 이하의 (크기)는 0으로 매핑.</summary>
@@ -42,11 +43,21 @@ public sealed class AxisConfig
         bool invert = false,
         CurveLut? curve = null)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        if (!float.IsFinite(inputMin) || inputMin < 0f || inputMin > 1f)
+            throw new ArgumentOutOfRangeException(nameof(inputMin));
+        if (!float.IsFinite(inputMax) || inputMax < 0f || inputMax > 1f || inputMax - inputMin < MinimumSpan)
+            throw new ArgumentOutOfRangeException(nameof(inputMax));
+        if (!float.IsFinite(innerDeadzone) || innerDeadzone < 0f || innerDeadzone >= 1f)
+            throw new ArgumentOutOfRangeException(nameof(innerDeadzone));
+        if (!float.IsFinite(outerDeadzone) || outerDeadzone < 0f || outerDeadzone >= 1f || innerDeadzone + outerDeadzone > 0.999f)
+            throw new ArgumentOutOfRangeException(nameof(outerDeadzone));
+
         Kind = kind;
-        InputMin = Clamp01(inputMin);
-        InputMax = Clamp01(inputMax);
-        InnerDeadzone = Clamp01(innerDeadzone);
-        OuterDeadzone = Clamp01(outerDeadzone);
+        InputMin = inputMin;
+        InputMax = inputMax;
+        InnerDeadzone = innerDeadzone;
+        OuterDeadzone = outerDeadzone;
         Invert = invert;
         Curve = curve ?? CurveLut.Identity;
 
@@ -64,6 +75,7 @@ public sealed class AxisConfig
     /// <summary>원시 정규화 입력값을 정제된 출력값으로 변환한다(hot path).</summary>
     public float Process(float raw)
     {
+        if (!float.IsFinite(raw)) return 0f;
         if (Kind == AxisKind.Bipolar)
         {
             if (Invert) raw = -raw;
@@ -94,6 +106,4 @@ public sealed class AxisConfig
         // 3) 응답 곡선(LUT)
         return Curve.Evaluate(mag);
     }
-
-    private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
 }

@@ -32,6 +32,11 @@ public partial class AxisTuningViewModel : ObservableObject
     [ObservableProperty] private bool invert;
     [ObservableProperty] private CurveInterpolation interpolation = CurveInterpolation.MonotoneCubic;
 
+    public double InputMinMaximum => Math.Max(0d, InputMax - AxisConfig.MinimumSpan);
+    public double InputMaxMinimum => Math.Min(1d, InputMin + AxisConfig.MinimumSpan);
+    public double InnerDeadzoneMaximum => Math.Max(0d, 0.999d - OuterDeadzone);
+    public double OuterDeadzoneMaximum => Math.Max(0d, 0.999d - InnerDeadzone);
+
     // 실시간 프리뷰(엔진 스냅샷에서 갱신, 저장/재적용 트리거 아님).
     [ObservableProperty] private double previewInput = -1;
     [ObservableProperty] private double previewOutput;
@@ -43,6 +48,7 @@ public partial class AxisTuningViewModel : ObservableObject
     public event Action? Changed;
 
     private bool _loading;
+    private bool _normalizingValues;
 
     public AxisTuningViewModel(AxisChannel channel, string labelKey, AxisConfigDto dto)
     {
@@ -140,10 +146,49 @@ public partial class AxisTuningViewModel : ObservableObject
 
     private void OnPointPropertyChanged(object? sender, PropertyChangedEventArgs e) => RaiseChanged();
 
-    partial void OnInputMinChanged(double value) => RaiseChanged();
-    partial void OnInputMaxChanged(double value) => RaiseChanged();
-    partial void OnInnerDeadzoneChanged(double value) => RaiseChanged();
-    partial void OnOuterDeadzoneChanged(double value) => RaiseChanged();
+    partial void OnInputMinChanged(double value)
+    {
+        if (_normalizingValues) return;
+        _normalizingValues = true;
+        InputMin = Math.Clamp(value, 0d, InputMinMaximum);
+        _normalizingValues = false;
+        OnPropertyChanged(nameof(InputMinMaximum));
+        OnPropertyChanged(nameof(InputMaxMinimum));
+        RaiseChanged();
+    }
+
+    partial void OnInputMaxChanged(double value)
+    {
+        if (_normalizingValues) return;
+        _normalizingValues = true;
+        InputMax = Math.Clamp(value, InputMaxMinimum, 1d);
+        _normalizingValues = false;
+        OnPropertyChanged(nameof(InputMinMaximum));
+        OnPropertyChanged(nameof(InputMaxMinimum));
+        RaiseChanged();
+    }
+
+    partial void OnInnerDeadzoneChanged(double value)
+    {
+        if (_normalizingValues) return;
+        _normalizingValues = true;
+        InnerDeadzone = Math.Clamp(value, 0d, InnerDeadzoneMaximum);
+        _normalizingValues = false;
+        OnPropertyChanged(nameof(InnerDeadzoneMaximum));
+        OnPropertyChanged(nameof(OuterDeadzoneMaximum));
+        RaiseChanged();
+    }
+
+    partial void OnOuterDeadzoneChanged(double value)
+    {
+        if (_normalizingValues) return;
+        _normalizingValues = true;
+        OuterDeadzone = Math.Clamp(value, 0d, OuterDeadzoneMaximum);
+        _normalizingValues = false;
+        OnPropertyChanged(nameof(InnerDeadzoneMaximum));
+        OnPropertyChanged(nameof(OuterDeadzoneMaximum));
+        RaiseChanged();
+    }
     partial void OnInvertChanged(bool value) => RaiseChanged();
     /// <summary>ComboBox 바인딩용: 0 = Linear, 1 = MonotoneCubic.</summary>
     public int InterpolationIndex

@@ -85,7 +85,7 @@ public static class ProfileSerializer
 
         var axes = new AxisBinding[dto.Axes.Count];
         for (int i = 0; i < axes.Length; i++)
-            axes[i] = new AxisBinding(dto.Axes[i].PhysicalAxis, dto.Axes[i].Target, dto.Axes[i].Invert);
+            axes[i] = new AxisBinding(dto.Axes[i].PhysicalAxis, dto.Axes[i].Target, dto.Axes[i].Invert, dto.Axes[i].Calibration);
 
         return new ControllerMapping(buttons, hats, axes);
     }
@@ -98,7 +98,7 @@ public static class ProfileSerializer
         foreach (var h in mapping.Hats)
             dto.Hats.Add(new HatBindingDto { Hat = h.Hat, Direction = h.Direction, Target = h.Target });
         foreach (var a in mapping.Axes)
-            dto.Axes.Add(new AxisBindingDto { PhysicalAxis = a.PhysicalAxis, Target = a.Target, Invert = a.Invert });
+            dto.Axes.Add(new AxisBindingDto { PhysicalAxis = a.PhysicalAxis, Target = a.Target, Invert = a.Invert, Calibration = a.Calibration });
         return dto;
     }
 

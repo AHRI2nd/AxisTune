@@ -70,6 +70,25 @@ public sealed class ProfileValidationTests
     }
 
     [Fact]
+    public void InvalidAxisSpanAndOverlappingDeadzones_AreResetBeforeRuntimeConstruction()
+    {
+        var document = ProfileSerializer.CreateDefaultDocument();
+        var axis = document.Profiles[0].Axes.Axes[0];
+        axis.InputMin = 0.8f;
+        axis.InputMax = 0.8005f;
+        axis.InnerDeadzone = 0.8f;
+        axis.OuterDeadzone = 0.3f;
+
+        var result = ProfileValidator.ValidateAndNormalize(document);
+        var normalized = result.Document.Profiles[0].Axes.Axes[0];
+
+        Assert.True(result.WasModified);
+        Assert.True(normalized.InputMax - normalized.InputMin >= AxisTune.Core.Axis.AxisConfig.MinimumSpan);
+        Assert.True(normalized.InnerDeadzone + normalized.OuterDeadzone <= 0.999f);
+        _ = ProfileSerializer.ToProfile(result.Document.Profiles[0].Axes);
+    }
+
+    [Fact]
     public void FutureProfileSchema_IsNotRewritten()
     {
         string path = Path.Combine(Path.GetTempPath(), $"axistune-future-{Guid.NewGuid():N}.json");
