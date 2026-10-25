@@ -7,7 +7,7 @@ public sealed class CurveEditingTests
     [Theory]
     [MemberData(nameof(InvalidCurves))]
     public void InvalidCurveGeometry_IsRejected(CurvePoint[] points)
-        => Assert.Throws<ArgumentException>(() => new CurveDefinition(points));
+        => Assert.ThrowsAny<ArgumentException>(() => new CurveDefinition(points));
 
     public static IEnumerable<object[]> InvalidCurves()
     {

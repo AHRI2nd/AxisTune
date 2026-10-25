@@ -25,11 +25,11 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | F15 | Structurally invalid but parseable profile can crash startup | 10 | Null/limit/schema/migration validation tests | CodeVerified | this commit; see git log |
 | F16 | Non-atomic settings persistence and lost exit flush | 12 | Atomic replace/failure/exit debounce tests | Blocked | this commit; see git log |
 | F17 | Stale mapping capture can overwrite active profile | 09 | Capture generation/profile-switch race tests | CodeVerified | this commit; see git log |
-| F18 | Invalid axis ranges and overlapping deadzones | 11 | Axis invariant boundary tests | Blocked | this commit; see git log |
+| F18 | Invalid axis ranges and overlapping deadzones | 11 | Axis invariant boundary tests | CodeVerified | 11a follow-up boundary tests passed; see git log |
 | F19 | Installer reports success before process completion | 06 | Cancellation/exit-code/reboot/concurrency tests; VM installer | Blocked | this commit; see git log |
 | F20 | Startup registration uses wrong user and survives uninstall | 14, 15, 21 | SID/ACL/status/uninstall tests; standard/elevated/alternate-user VM | Open | pending |
 | F21 | Manual workflow version input reaches PowerShell syntax | 16 | Malformed input/AST and workflow permission checks | Open | pending |
-| F22 | Curve editor clamp can throw for close points | 11 | Minimum spacing and endpoint drag tests | Blocked | this commit; see git log |
+| F22 | Curve editor clamp can throw for close points | 11 | Minimum spacing and endpoint drag tests | CodeVerified | 11a follow-up full suite passed; see git log |
 | F23 | Update failures can be shown as up-to-date | 17 | Typed network/metadata/SemVer outcome tests | Open | pending |
 | F24 | Curve marker differs from processed controller output | 18 | Preview/output coordinate equivalence tests; UI check | Open | pending |
 | F25 | Curve rendering rebuilds LUT and duplicate handlers fire | 19 | Cache invalidation/notification tests and allocation/frame measurement | Open | pending |
@@ -45,7 +45,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | G05 | Fixed IPC names and ACL/peer identity are unverified | 03, 13, 15, 21 | Identity, ACL, process peer and cross-integrity VM tests | Open | pending |
 | G06 | Update ShellExecute URL is not constrained | 17 | Scheme/host/repository allowlist and rejection tests | Open | pending |
 | G07 | Broad elevated UI/native/network boundary | 21 | Real privilege operation matrix; minimum privilege or documented evidence-based architecture decision | Open | pending |
-| G08 | Non-finite input and generic rest-zero trigger calibration | 10, 11, 20, 23 | Finite neutral behavior, explicit calibration modes, representative raw-device tests | Blocked | this commit; see git log |
+| G08 | Non-finite input and generic rest-zero trigger calibration | 10, 11, 20, 23 | Finite neutral behavior, explicit calibration modes, representative raw-device tests | HardwarePending | Code tests passed; representative physical-controller checks remain for Task 23 |
 | G09 | Seqlock ordering lacks memory-model proof | 20, 23 | Barrier rationale, correlated-field stress, allocation and latency results | Open | pending |
 | G10 | Hardware, visual, DPI and sustained performance evidence missing | 23 | Windows install/device/UI/performance matrix with explicit NotTested entries | Open | pending |
 | G11 | Independent audit reviewer was unavailable | 24 | Reviewer result if available, otherwise disclose tool limitation and self-review scope | Open | pending |
@@ -64,7 +64,8 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | 08 | `fix: reconcile hotplug selection and stop stale rumble` | this commit; see git log | Release build 0 warnings/0 errors; focused device lifecycle and rumble tests 8/8. USB/BT/Joy-Con and physical rumble evidence remains for Task 23. |
 | 09 | `fix: scope binding capture to the active mapping session` | this commit; see git log | Release build 0 warnings/0 errors; App.Tests 48/48; Core.Tests 31/31. Capture replacement, stale cancel and profile/mapping generation cases are covered. UI/hardware interaction remains for Task 23. |
 | 10 | `fix: validate profile documents before runtime loading` | this commit; see git log | Release build 0 warnings/0 errors; App.Tests 58/58; Core.Tests 31/31. Covers null structures, bad enums/limits, corrupt-file backup, versionless migration, future-schema write protection and settings bounds. Multi-monitor/DPI behavior remains for Task 23. |
-| 11 | `fix: enforce axis invariants and calibrate raw mappings` | this commit; see git log | Release build 0 warnings/0 errors. Focused App.Tests and Core.Tests were attempted but both test assemblies were blocked by Windows Code Integrity (0x800711C7), so no Task 11 tests are claimed as executed. Test sources cover axis/deadzone bounds, non-finite values, curve spacing and all calibration modes; runtime test evidence remains blocked. |
+| 11 | `fix: enforce axis invariants and calibrate raw mappings` | this commit; see git log | Initial focused test execution was blocked by Windows Code Integrity (0x800711C7); follow-up `11a` later exposed and corrected one float-boundary defect and an over-specific exception assertion, then verified all 128 tests. Physical controller calibration remains pending. |
+| 11a | `fix: honor minimum axis span at float boundaries` | pending | Focused axis/curve tests 15/15; full solution tests 128/128. Generic trigger hardware calibration remains pending. |
 | 12 | `fix: persist settings atomically and flush pending edits` | this commit; see git log | Release build 0 warnings/0 errors. PersistenceTests were added and attempted, but AxisTune.App.Tests.dll was blocked by Windows Code Integrity (0x800711C7); no persistence tests are claimed as executed. Atomic writes use a same-directory flushed temp, cross-process path mutex, baseline-hash conflict detection, one preserved pre-replacement backup, latest-snapshot coalescing, and exit flush. Runtime filesystem and multi-process validation remains blocked. |
 | 09 | `fix: scope binding capture to the active mapping session` | pending | Capture generation tests. |
 | 10 | `fix: validate profile documents before runtime loading` | pending | Schema, limits, corruption and migration tests. |

@@ -46,7 +46,7 @@ public sealed class AxisConfig
         if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         if (!float.IsFinite(inputMin) || inputMin < 0f || inputMin > 1f)
             throw new ArgumentOutOfRangeException(nameof(inputMin));
-        if (!float.IsFinite(inputMax) || inputMax < 0f || inputMax > 1f || inputMax - inputMin < MinimumSpan)
+        if (!float.IsFinite(inputMax) || inputMax < 0f || inputMax > 1f || inputMax < inputMin + MinimumSpan)
             throw new ArgumentOutOfRangeException(nameof(inputMax));
         if (!float.IsFinite(innerDeadzone) || innerDeadzone < 0f || innerDeadzone >= 1f)
             throw new ArgumentOutOfRangeException(nameof(innerDeadzone));
