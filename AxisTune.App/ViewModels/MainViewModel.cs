@@ -376,12 +376,42 @@ public partial class MainViewModel : ObservableObject
     private void OnSaveTick(object? sender, EventArgs e)
     {
         _saveTimer.Stop();
-        if (_canSaveProfileDocument) ProfileDocumentStore.Save(_document);
+        if (_canSaveProfileDocument)
+            _ = PersistProfileAsync();
     }
 
     private void SaveSettings()
     {
-        if (_canSaveSettings) SettingsStore.Save(_settings);
+        if (_canSaveSettings)
+            _ = PersistSettingsAsync();
+    }
+
+    public void SaveSettingsNow() => SaveSettings();
+
+    public async Task<SaveResult> FlushPendingAsync(CancellationToken cancellationToken = default)
+    {
+        var tasks = new List<Task<SaveResult>>(2);
+        if (_canSaveProfileDocument) tasks.Add(ProfileDocumentStore.FlushPendingAsync(_document, cancellationToken));
+        if (_canSaveSettings) tasks.Add(SettingsStore.FlushPendingAsync(_settings, cancellationToken));
+        if (tasks.Count == 0) return new(true);
+
+        var results = await Task.WhenAll(tasks).ConfigureAwait(true);
+        var failure = results.FirstOrDefault(result => !result.Success);
+        return failure ?? new SaveResult(true);
+    }
+
+    public void NotifyPersistenceFailure() => DocumentWarningText = Localizer.Instance.Get("Data_SaveFailed");
+
+    private async Task PersistProfileAsync()
+    {
+        var result = await ProfileDocumentStore.SaveAsync(_document).ConfigureAwait(true);
+        if (!result.Success) NotifyPersistenceFailure();
+    }
+
+    private async Task PersistSettingsAsync()
+    {
+        var result = await SettingsStore.SaveAsync(_settings).ConfigureAwait(true);
+        if (!result.Success) NotifyPersistenceFailure();
     }
 
     private void RefreshDocumentWarning()

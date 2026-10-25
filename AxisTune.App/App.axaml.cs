@@ -179,7 +179,6 @@ public partial class App : Application
         if (size.Width <= 0 || size.Height <= 0) return;
         _settings.WindowWidth = size.Width;
         _settings.WindowHeight = size.Height;
-        if (_canSaveSettings) SettingsStore.Save(_settings);
     }
 
     private void OnMainWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -191,9 +190,11 @@ public partial class App : Application
         {
             e.Cancel = true;
             _mainWindow?.Hide();
+            _viewModel?.SaveSettingsNow();
         }
         else
         {
+            e.Cancel = true;
             ExitApplication();
         }
     }
@@ -212,16 +213,38 @@ public partial class App : Application
     /// <summary>외부(제거 관리자 등)에서 정상 종료를 요청 — 드라이버 정리 후 완전 종료.</summary>
     public void RequestQuit() => ExitApplication();
 
-    private void ExitApplication()
+    private async void ExitApplication()
     {
         if (_isExiting) return;
+        _isExiting = true;
+        SaveWindowSize();
+
+        SaveResult persistence;
+        try
+        {
+            persistence = _viewModel is null
+                ? new SaveResult(true)
+                : await _viewModel.FlushPendingAsync();
+        }
+        catch (Exception ex)
+        {
+            persistence = new SaveResult(false, ex.Message);
+        }
+
+        if (!persistence.Success)
+        {
+            _isExiting = false;
+            _viewModel?.NotifyPersistenceFailure();
+            ShowMainWindow();
+            return;
+        }
+
         if (!ShutdownEngine())
         {
             _isExiting = false;
             ShowMainWindow();
             return;
         }
-        _isExiting = true;
         _trayIcon?.Dispose();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

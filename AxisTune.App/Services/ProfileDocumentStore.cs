@@ -11,6 +11,9 @@ public static class ProfileDocumentStore
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AxisTune");
 
     private static readonly string FilePath = Path.Combine(Dir, "profiles.json");
+    private static readonly object PersistenceSync = new();
+    private static string? _loadedHash;
+    private static PersistenceCoordinator<ProfileDocumentDto>? _persistence;
 
     public static DocumentLoadResult<ProfileDocumentDto> Load() => LoadFrom(FilePath);
 
@@ -18,7 +21,8 @@ public static class ProfileDocumentStore
     {
         try
         {
-            string json = ReadBounded(path);
+            string json = ReadBounded(path, out string contentHash);
+            RememberBaseline(path, contentHash);
             var document = JsonSerializer.Deserialize(json, ProfileJsonContext.Default.ProfileDocumentDto);
             if (document?.SchemaVersion is > ProfileValidator.CurrentSchemaVersion)
                 return new(ProfileSerializer.CreateDefaultDocument(), DocumentLoadStatus.UnsupportedVersion, false,
@@ -38,10 +42,12 @@ public static class ProfileDocumentStore
         }
         catch (FileNotFoundException)
         {
+            RememberBaseline(path, null);
             return new(ProfileSerializer.CreateDefaultDocument(), DocumentLoadStatus.Missing, true);
         }
         catch (DirectoryNotFoundException)
         {
+            RememberBaseline(path, null);
             return new(ProfileSerializer.CreateDefaultDocument(), DocumentLoadStatus.Missing, true);
         }
         catch (IOException ex)
@@ -59,24 +65,17 @@ public static class ProfileDocumentStore
         }
     }
 
-    public static void Save(ProfileDocumentDto document)
+    public static Task<SaveResult> SaveAsync(ProfileDocumentDto document, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            Directory.CreateDirectory(Dir);
-            document.SchemaVersion = ProfileValidator.CurrentSchemaVersion;
-            string json = JsonSerializer.Serialize(document, ProfileJsonContext.Default.ProfileDocumentDto);
-            File.WriteAllText(FilePath, json);
-        }
-        catch
-        {
-            // 저장 실패 무시.
-        }
+        return GetPersistence().SaveAsync(document, cancellationToken);
     }
+
+    public static Task<SaveResult> FlushPendingAsync(ProfileDocumentDto latestSnapshot, CancellationToken cancellationToken = default)
+        => GetPersistence().FlushPendingAsync(latestSnapshot, cancellationToken);
 
     private const int MaximumDocumentBytes = 4 * 1024 * 1024;
 
-    private static string ReadBounded(string path)
+    private static string ReadBounded(string path, out string contentHash)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length > MaximumDocumentBytes)
@@ -85,7 +84,27 @@ public static class ProfileDocumentStore
         stream.ReadExactly(buffer);
         if (stream.ReadByte() != -1)
             throw new InvalidDataException("Profile document changed while being read or exceeds the 4 MiB limit.");
+        contentHash = AtomicJsonStore.ComputeBytesHash(buffer);
         return new UTF8Encoding(false, true).GetString(buffer);
+    }
+
+    private static void RememberBaseline(string path, string? contentHash)
+    {
+        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(FilePath), StringComparison.OrdinalIgnoreCase)) return;
+        lock (PersistenceSync) _loadedHash = contentHash;
+    }
+
+    private static PersistenceCoordinator<ProfileDocumentDto> GetPersistence()
+    {
+        lock (PersistenceSync)
+            return _persistence ??= new PersistenceCoordinator<ProfileDocumentDto>(
+                FilePath,
+                document =>
+                {
+                    document.SchemaVersion = ProfileValidator.CurrentSchemaVersion;
+                    return JsonSerializer.Serialize(document, ProfileJsonContext.Default.ProfileDocumentDto);
+                },
+                _loadedHash);
     }
 
     private static bool TryBackup(string path)

@@ -10,6 +10,9 @@ public static class SettingsStore
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AxisTune");
 
     private static readonly string FilePath = Path.Combine(Dir, "settings.json");
+    private static readonly object PersistenceSync = new();
+    private static string? _loadedHash;
+    private static PersistenceCoordinator<AppSettings>? _persistence;
 
     public static DocumentLoadResult<AppSettings> Load() => LoadFrom(FilePath);
 
@@ -17,7 +20,8 @@ public static class SettingsStore
     {
         try
         {
-            string json = ReadBounded(path);
+            string json = ReadBounded(path, out string contentHash);
+            RememberBaseline(path, contentHash);
             var settings = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings);
             if (settings?.SchemaVersion is > SettingsValidator.CurrentSchemaVersion)
                 return new(new AppSettings(), DocumentLoadStatus.UnsupportedVersion, false,
@@ -37,10 +41,12 @@ public static class SettingsStore
         }
         catch (FileNotFoundException)
         {
+            RememberBaseline(path, null);
             return new(new AppSettings { SchemaVersion = SettingsValidator.CurrentSchemaVersion }, DocumentLoadStatus.Missing, true);
         }
         catch (DirectoryNotFoundException)
         {
+            RememberBaseline(path, null);
             return new(new AppSettings { SchemaVersion = SettingsValidator.CurrentSchemaVersion }, DocumentLoadStatus.Missing, true);
         }
         catch (IOException ex)
@@ -61,24 +67,17 @@ public static class SettingsStore
         }
     }
 
-    public static void Save(AppSettings settings)
+    public static Task<SaveResult> SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            Directory.CreateDirectory(Dir);
-            settings.SchemaVersion = SettingsValidator.CurrentSchemaVersion;
-            string json = JsonSerializer.Serialize(settings, SettingsJsonContext.Default.AppSettings);
-            File.WriteAllText(FilePath, json);
-        }
-        catch
-        {
-            // 저장 실패는 무시(다음 저장 시 재시도).
-        }
+        return GetPersistence().SaveAsync(settings, cancellationToken);
     }
+
+    public static Task<SaveResult> FlushPendingAsync(AppSettings latestSnapshot, CancellationToken cancellationToken = default)
+        => GetPersistence().FlushPendingAsync(latestSnapshot, cancellationToken);
 
     private const int MaximumDocumentBytes = 4 * 1024 * 1024;
 
-    private static string ReadBounded(string path)
+    private static string ReadBounded(string path, out string contentHash)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length > MaximumDocumentBytes)
@@ -87,7 +86,27 @@ public static class SettingsStore
         stream.ReadExactly(buffer);
         if (stream.ReadByte() != -1)
             throw new InvalidDataException("Settings document changed while being read or exceeds the 4 MiB limit.");
+        contentHash = AtomicJsonStore.ComputeBytesHash(buffer);
         return new UTF8Encoding(false, true).GetString(buffer);
+    }
+
+    private static void RememberBaseline(string path, string? contentHash)
+    {
+        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(FilePath), StringComparison.OrdinalIgnoreCase)) return;
+        lock (PersistenceSync) _loadedHash = contentHash;
+    }
+
+    private static PersistenceCoordinator<AppSettings> GetPersistence()
+    {
+        lock (PersistenceSync)
+            return _persistence ??= new PersistenceCoordinator<AppSettings>(
+                FilePath,
+                settings =>
+                {
+                    settings.SchemaVersion = SettingsValidator.CurrentSchemaVersion;
+                    return JsonSerializer.Serialize(settings, SettingsJsonContext.Default.AppSettings);
+                },
+                _loadedHash);
     }
 
     private static bool TryBackup(string path)

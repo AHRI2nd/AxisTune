@@ -30,6 +30,7 @@ internal static class Strings
         ["Data_SettingsRecovered"] = "설정 파일에 잘못된 값이 있어 복구했습니다. 원본 백업을 확인하세요.",
         ["Data_SettingsReadOnly"] = "설정 파일을 읽을 수 없거나 더 새 버전입니다. 원본을 보존하기 위해 저장을 막았습니다.",
         ["Data_ProfileLimit"] = "프로파일은 최대 128개까지 만들 수 있습니다.",
+        ["Data_SaveFailed"] = "저장에 실패했습니다. 다른 실행 세션과 파일 권한을 확인하고 앱을 다시 시작해 데이터를 다시 읽어주세요.",
 
         // 배너
         ["Banner_DriversMissing"] = "⚠ 필수 드라이버가 설치되어 있지 않습니다. 드라이버 탭에서 설치하세요.",
@@ -181,6 +182,7 @@ internal static class Strings
         ["Data_SettingsRecovered"] = "Invalid settings were recovered. Check the backup of the original file.",
         ["Data_SettingsReadOnly"] = "The settings file is unreadable or from a newer version. Saving is disabled to preserve it.",
         ["Data_ProfileLimit"] = "You can create up to 128 profiles.",
+        ["Data_SaveFailed"] = "Could not save data. Check file permissions or another running session, then restart the app to reload the latest file.",
 
         // Banner
         ["Banner_DriversMissing"] = "⚠ Required drivers are not installed. Install them in the Drivers tab.",
