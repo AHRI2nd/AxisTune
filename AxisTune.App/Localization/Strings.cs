@@ -109,21 +109,14 @@ internal static class Strings
         ["Diagram_AxisToEdit"] = "편집할 축",
 
         // 드라이버 탭
-        ["Drv_Intro"] = "AxisTune는 두 개의 오픈소스 드라이버(Nefarius)를 사용합니다. 검증된 설치 파일이 준비되기 전까지 [설치]를 누르면 공식 릴리스 페이지가 열립니다. 설치 후 재부팅이 필요할 수 있습니다.",
-        ["Drv_Install"] = "설치",
-        ["Drv_DownloadPage"] = "다운로드 페이지",
-        ["Drv_Footer"] = "설치 상태가 '설치됨'으로 바뀌지 않으면 재부팅 후 앱을 다시 실행하세요.",
+        ["Drv_Intro"] = "AxisTune는 두 개의 오픈소스 드라이버(Nefarius)를 사용합니다. 검증된 설치 파일이 제공되기 전까지 공식 릴리스 페이지에서 직접 다운로드하고 설치하세요.",
+        ["Drv_OfficialRelease"] = "공식 릴리스 페이지",
+        ["Drv_Footer"] = "드라이버를 설치한 뒤 앱을 다시 실행해 설치 상태를 확인하세요.",
         ["Drv_ViGEm_Desc"] = "가상 Xbox 360 컨트롤러 출력에 필요",
         ["Drv_HidHide_Desc"] = "게임으로부터 물리 컨트롤러를 숨기는 데 필요",
         ["Drv_Installed"] = "설치됨",
         ["Drv_NotInstalled"] = "설치 안 됨",
         ["Drv_Checking"] = "확인 중…",
-        ["Drv_Busy_CheckRelease"] = "최신 릴리스 확인 중…",
-        ["Drv_Busy_Download"] = "설치 파일 다운로드 중…",
-        ["Drv_Busy_Run"] = "설치 프로그램 실행…",
-        ["Drv_Busy_Reboot"] = "설치 후 재부팅이 필요할 수 있습니다.",
-        ["Drv_Busy_OpenPage"] = "릴리스 페이지를 엽니다…",
-        ["Drv_Busy_Failed"] = "다운로드 실패 — 페이지를 열었습니다.",
 
         // 장치 종류
         ["Kind_Xbox"] = "Xbox",
@@ -257,21 +250,14 @@ internal static class Strings
         ["Diagram_AxisToEdit"] = "Axis to edit",
 
         // Drivers tab
-        ["Drv_Intro"] = "AxisTune uses two open-source drivers (Nefarius). Until an installer is independently verified, [Install] opens the official release page. A reboot may be required afterward.",
-        ["Drv_Install"] = "Install",
-        ["Drv_DownloadPage"] = "Download page",
-        ["Drv_Footer"] = "If the status doesn't change to 'Installed', reboot and relaunch the app.",
+        ["Drv_Intro"] = "AxisTune uses two open-source drivers (Nefarius). Until an installer is independently verified, download and install drivers manually from the official release pages.",
+        ["Drv_OfficialRelease"] = "Official release page",
+        ["Drv_Footer"] = "Relaunch AxisTune after installing a driver to refresh its status.",
         ["Drv_ViGEm_Desc"] = "Required for virtual Xbox 360 output",
         ["Drv_HidHide_Desc"] = "Required to hide the physical controller from games",
         ["Drv_Installed"] = "Installed",
         ["Drv_NotInstalled"] = "Not installed",
         ["Drv_Checking"] = "Checking…",
-        ["Drv_Busy_CheckRelease"] = "Checking latest release…",
-        ["Drv_Busy_Download"] = "Downloading installer…",
-        ["Drv_Busy_Run"] = "Launching installer…",
-        ["Drv_Busy_Reboot"] = "A reboot may be required after install.",
-        ["Drv_Busy_OpenPage"] = "Opening the release page…",
-        ["Drv_Busy_Failed"] = "Download failed — opened the page.",
 
         // Device kinds
         ["Kind_Xbox"] = "Xbox",

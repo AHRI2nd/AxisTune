@@ -342,11 +342,7 @@
                                                Foreground="{Binding ViGEmDriver.StatusColor}" />
                                 </Grid>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="{l:Loc Drv_Install}" Command="{Binding ViGEmDriver.InstallCommand}"
-                                            IsEnabled="{Binding !ViGEmDriver.IsBusy}" />
-                                    <Button Content="{l:Loc Drv_DownloadPage}" Command="{Binding ViGEmDriver.OpenPageCommand}" />
-                                    <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="#7A8088"
-                                               Text="{Binding ViGEmDriver.BusyText}" />
+                                    <Button Content="{l:Loc Drv_OfficialRelease}" Command="{Binding ViGEmDriver.OpenPageCommand}" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -366,11 +362,7 @@
                                                Foreground="{Binding HidHideDriver.StatusColor}" />
                                 </Grid>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="{l:Loc Drv_Install}" Command="{Binding HidHideDriver.InstallCommand}"
-                                            IsEnabled="{Binding !HidHideDriver.IsBusy}" />
-                                    <Button Content="{l:Loc Drv_DownloadPage}" Command="{Binding HidHideDriver.OpenPageCommand}" />
-                                    <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="#7A8088"
-                                               Text="{Binding HidHideDriver.BusyText}" />
+                                    <Button Content="{l:Loc Drv_OfficialRelease}" Command="{Binding HidHideDriver.OpenPageCommand}" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

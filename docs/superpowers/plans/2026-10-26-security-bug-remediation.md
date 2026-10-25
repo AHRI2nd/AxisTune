@@ -133,16 +133,16 @@
 - [ ] 최대 100 MiB 스트리밍, 다운로드 취소, 검증 후 쓰기/삭제 공유 금지 lease를 유지한다. 해시·서명·실행은 동일 파일 identity를 사용한다. 검증 결과가 UI로 돌아오는 동안 파일을 교체할 수 없어야 한다.
 - [ ] V-FOCUS `DriverPackageSecurityTests`, V-CODE, 서로 다른 무결성 수준의 VM 파일 쓰기/교체 검사. **Commit:** `fix: authenticate and protect staged driver packages`.
 
-## Task 06: 설치 프로세스 수명과 앱 종료 취소
+## Task 06: 검증 전 드라이버 설치 실행 UI 제거
 
 **대응:** F19, F01/02 수명 보완. **선행:** 05.
-**Files:** 수정 `DriverInstaller.cs`, `DriverStatusViewModel.cs`, `App.axaml.cs`, 드라이버 탭/Strings; 새 `DriverInstallModels.cs`, `InstallerProcessRunner.cs`, `DriverInstallationTests.cs`.
-**Interfaces:** `InstallAsync(DriverKind, IProgress<DriverInstallProgress>?, CancellationToken) -> Task<DriverInstallResult>`; 상태 Success/Cancelled/RebootRequired/VerificationFailed/Busy/Unsupported/Failed. 실행기는 `VerifiedInstallerPackage`만 받는다.
+**Files:** 수정 `DriverStatusViewModel.cs`, `MainWindow.axaml`, `Strings.cs`; 새 `DriverInstallationTests.cs`.
+**Interfaces:** 드라이버 UI는 설치 프로세스를 시작하지 않고 고정된 공식 릴리스 URL만 연다. 인앱 설치·프로세스 수명 구현은 Task 05에서 승인된 패키지가 생긴 뒤 별도 계획·검증을 거쳐 재도입한다.
 
-- [ ] 앱 전체에서 설치 하나만 진행한다. 프로세스 종료를 비동기로 기다린 후 재탐지한다. 패키지의 공식 코드와 0·1602·1223·3010·1641·그 밖의 실패를 검토해 매핑한다. CreateProcess/ShellExecute의 취소 예외도 Cancelled로 처리한다.
-- [ ] 다운로드 단계만 취소 버튼을 제공하고 종료 때 다운로드 취소 완료를 기다린다. 실행된 설치기는 강제로 죽이지 않는다. 설치 중 앱 완전 종료 요청에는 최대 10초 비동기 대기 후 앱을 종료할 수 있게 하며, 보호된 cache에 job ID·파일 identity·설치 PID/시작 시각의 정리 대기 기록을 남긴다. 앱 종료 후에도 cache DACL로 파일 교체를 막고, 다음 시작/유지관리 도구는 해당 설치 프로세스 종료를 확인한 뒤에만 자기 cache를 지운다. 실행 전 파일 lease는 반드시 유지한다.
-- [ ] 성공 코드라도 실제 드라이버 재탐지가 실패하면 설치됨으로 단정하지 않는다. 재부팅 필요·실패·취소를 한/영으로 구분한다.
-- [ ] V-FOCUS `DriverInstallationTests`, V-CODE; 취소/재부팅/offline/종료 코드는 fake와 깨끗한 VM을 구분 기록한다. **Commit:** `fix: await driver installations and report exact outcomes`.
+- [ ] 드라이버 탭에서 중복된 설치/다운로드 버튼과 실행 중처럼 보이는 상태를 제거하고, 공식 릴리스로 가는 단일 명시 버튼을 둔다.
+- [ ] 버튼은 고정된 공급자 URL만 연다. 테스트는 주입한 URL 동작을 검사하며 실제 브라우저를 실행하지 않는다.
+- [ ] 미검증 패키지를 실행하는 경로가 없으므로 종료·취소·설치 프로세스 대기 동작은 만들지 않는다. F19는 UI가 설치 완료를 거짓 보고할 수 없는 상태인지 확인한다.
+- [ ] V-FOCUS `DriverInstallationTests`, V-CODE. **Commit:** `fix: expose verified driver releases without installer execution`.
 
 ## Task 07: 입력 모드 전환과 실제/가상 패드 식별
 
