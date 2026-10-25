@@ -17,6 +17,7 @@ internal static class Strings
         ["Status_Active"] = "동작 중 — 정제된 가상 입력 전달",
         ["Status_NoDevice"] = "장치를 선택하세요",
         ["Status_DriverMissing"] = "ViGEmBus 설치 필요",
+        ["Status_EngineFailure"] = "엔진 오류 — 다시 시도하세요",
         ["Status_Disabled"] = "드라이버 꺼짐",
         ["Detail_HidHideActive"] = "물리 장치 숨김 활성",
         ["Warn_HideFailedXInput"] = "원본 입력을 숨기지 못했습니다 — XInput 컨트롤러는 숨길 수 없습니다(DInput 모드 권장).",
@@ -150,6 +151,7 @@ internal static class Strings
         ["TrayState_Active"] = "동작 중",
         ["TrayState_NoDevice"] = "장치 선택 필요",
         ["TrayState_DriverMissing"] = "ViGEmBus 필요",
+        ["TrayState_EngineFailure"] = "엔진 오류",
         ["TrayState_Disabled"] = "드라이버 꺼짐",
     };
 
@@ -161,6 +163,7 @@ internal static class Strings
         ["Status_Active"] = "Running — clean virtual input",
         ["Status_NoDevice"] = "Select a device",
         ["Status_DriverMissing"] = "ViGEmBus required",
+        ["Status_EngineFailure"] = "Engine error — retry",
         ["Status_Disabled"] = "Driver off",
         ["Detail_HidHideActive"] = "Physical device hidden",
         ["Warn_HideFailedXInput"] = "Couldn't hide the original — XInput controllers can't be hidden (use DInput mode).",
@@ -294,6 +297,7 @@ internal static class Strings
         ["TrayState_Active"] = "Running",
         ["TrayState_NoDevice"] = "Select a device",
         ["TrayState_DriverMissing"] = "ViGEmBus required",
+        ["TrayState_EngineFailure"] = "Engine error",
         ["TrayState_Disabled"] = "Driver off",
     };
 }

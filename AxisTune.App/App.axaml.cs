@@ -144,13 +144,12 @@ public partial class App : Application
             EngineState.Active => "TrayState_Active",
             EngineState.NoDevice => "TrayState_NoDevice",
             EngineState.DriverMissing => "TrayState_DriverMissing",
+            EngineState.Faulted => "TrayState_EngineFailure",
             _ => "TrayState_Disabled",
         });
         _trayIcon.ToolTipText = loc.Format("Tray_Tip", label);
         if (_trayToggleItem is not null)
-            _trayToggleItem.Header = loc.Get(status.State is EngineState.Active or EngineState.NoDevice
-                ? "Tray_DriverOff"
-                : "Tray_DriverOn");
+            _trayToggleItem.Header = loc.Get(status.RequestedEnabled ? "Tray_DriverOff" : "Tray_DriverOn");
     }
 
     private void RestoreWindowSize()
@@ -207,22 +206,29 @@ public partial class App : Application
     private void ExitApplication()
     {
         if (_isExiting) return;
+        if (!ShutdownEngine())
+        {
+            _isExiting = false;
+            ShowMainWindow();
+            return;
+        }
         _isExiting = true;
-
-        ShutdownEngine();
         _trayIcon?.Dispose();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             desktop.Shutdown();
     }
 
-    private void ShutdownEngine()
+    private bool ShutdownEngine()
     {
-        if (_engineShutDown) return;
-        _engineShutDown = true;
+        if (_engineShutDown) return true;
         // 가상 패드 분리 + HidHide 복원 + SDL 종료(엔진 스레드 내부에서 수행).
-        _engine.Stop();
+        var result = _engine.Stop(TimeSpan.FromSeconds(5));
+        if (result.Status != EngineStopStatus.Completed)
+            return false;
         _engine.Dispose();
+        _engineShutDown = true;
+        return true;
     }
 
     private static bool HasMinimizedArg()

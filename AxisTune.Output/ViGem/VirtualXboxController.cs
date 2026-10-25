@@ -27,12 +27,28 @@ public sealed class VirtualXboxController : IDisposable
     {
         if (_pad is not null) return;
 
-        _client = new ViGEmClient();
-        var pad = _client.CreateXbox360Controller();
-        pad.AutoSubmitReport = false; // 틱당 1회만 명시적으로 제출(중복 보고 방지)
-        pad.FeedbackReceived += OnFeedback;
-        pad.Connect();
-        _pad = pad;
+        ViGEmClient? client = null;
+        IXbox360Controller? pad = null;
+        try
+        {
+            client = new ViGEmClient();
+            pad = client.CreateXbox360Controller();
+            pad.AutoSubmitReport = false; // 틱당 1회만 명시적으로 제출(중복 보고 방지)
+            pad.FeedbackReceived += OnFeedback;
+            pad.Connect();
+            _client = client;
+            _pad = pad;
+        }
+        catch
+        {
+            if (pad is not null)
+            {
+                pad.FeedbackReceived -= OnFeedback;
+                try { pad.Disconnect(); } catch { }
+            }
+            client?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>정제된 상태를 가상 패드에 1회 제출(hot path).</summary>

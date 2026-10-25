@@ -15,9 +15,9 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | F05 | HidHide restoration failures and lost durable state | 03, 15 | Journal failure/restart/multi-session tests; VM ACL validation | Open | pending |
 | F06 | Unscoped parent-device hiding | 04 | Device ancestry/class/container filtering tests; hardware matrix | Open | pending |
 | F07 | Virtual output starts despite hide failure or false status | 04 | Fail-closed state tests; actual game/API validation | Open | pending |
-| F08 | Engine initialization and worker exception lifecycle | 02 | Fault-injection lifecycle tests | Open | pending |
+| F08 | Engine initialization and worker exception lifecycle | 02 | Fault-injection lifecycle tests | CodeVerified | this commit; see git log |
 | F09 | Engine stop timeout and premature resource disposal | 02, 15 | Stop timeout/handle lifetime tests; maintenance integration | Open | pending |
-| F10 | Enable before device selection does not reconcile output | 02 | Enable/select/reconnect state tests | Open | pending |
+| F10 | Enable before device selection does not reconcile output | 02 | Enable/select/reconnect state tests | CodeVerified | this commit; see git log |
 | F11 | Raw joystick handle remains open after automatic-mode switch | 07 | Mode-switch handle ownership tests; physical controller | Open | pending |
 | F12 | Xbox 360 VID/PID filter hides physical controller | 07 | Virtual-device ancestry/identity tests; Xbox 360 hardware | Open | pending |
 | F13 | Hotplug can select stale or ambiguous device | 08 | Hotplug/identity/ambiguous-selection tests; USB/BT/Joy-Con | Open | pending |
@@ -55,7 +55,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | Task | Commit message | Actual commit | Validation / remaining evidence |
 |---:|---|---|---|
 | 01 | `docs: establish remediation baseline and issue traceability` | this commit; see git log | Baseline commands and tracker scope recorded in this commit. |
-| 02 | `fix: make engine lifecycle and shutdown state reliable` | pending | Automated lifecycle tests; hardware integration later in Task 23. |
+| 02 | `fix: make engine lifecycle and shutdown state reliable` | this commit; see git log | Release build 0 warnings/0 errors; engine tests 6/6; full suite 37/37. Physical drivers and device shutdown remain for later validation. |
 | 03 | `fix: preserve HidHide ownership and durable recovery state` | pending | Fake/store tests; protected ACL and multi-session VM evidence later. |
 | 04 | `fix: restrict hide targets and gate unhidden virtual output` | pending | Target/fail-closed tests; game/API behavior later. |
 | 05 | `fix: authenticate and protect staged driver packages` | pending | Package and staging tests; integrity-level VM evidence later. |

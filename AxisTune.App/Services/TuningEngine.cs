@@ -19,17 +19,23 @@ namespace AxisTune.App.Services;
 /// </summary>
 public sealed class TuningEngine : IDisposable
 {
-    private readonly SdlGamepadService _sdl = new();
-    private readonly VirtualXboxController _virtual = new();
-    private readonly HidHideController _hidHide = new();
+    private readonly EngineDependencies _dependencies;
+    private readonly IEngineInput _sdl;
+    private readonly IEngineOutput _virtual;
+    private readonly IEngineHideController _hidHide;
+    private readonly object _lifecycleSync = new();
+    private readonly object _statusSync = new();
 
     private readonly ConcurrentQueue<Action> _commands = new();
     private readonly ManualResetEventSlim _wake = new(false);
 
     private Thread? _thread;
     private volatile bool _running;
-    private volatile bool _enabled;
+    private volatile bool _requestedEnabled;
     private volatile bool _driverMissing;
+    private bool _disposed;
+    private Exception? _threadFailure;
+    private EngineStatus _status;
 
     // hot path에서 원자적으로 교체 가능한 불변 프로파일.
     private volatile ProcessingProfile _profile = ProcessingProfile.Passthrough();
@@ -62,8 +68,20 @@ public sealed class TuningEngine : IDisposable
     /// <summary>상태 변경 알림(엔진 스레드에서 발생 — 구독자가 UI 스레드로 마샬링해야 함).</summary>
     public event Action<EngineStatus>? StatusChanged;
 
-    public bool IsEnabled => _enabled;
-    public bool IsRunning => _running;
+    public TuningEngine() : this(EngineDependencies.CreateProduction()) { }
+
+    public TuningEngine(EngineDependencies dependencies)
+    {
+        _dependencies = dependencies ?? throw new ArgumentNullException(nameof(dependencies));
+        _sdl = dependencies.Input;
+        _virtual = dependencies.Output;
+        _hidHide = dependencies.HideController;
+    }
+
+    public bool IsEnabled => _requestedEnabled;
+    public bool RequestedEnabled => _requestedEnabled;
+    public bool IsRunning => _thread is { IsAlive: true };
+    public EngineStatus Status { get { lock (_statusSync) return _status; } }
 
     /// <summary>실시간 프리뷰 발행 여부(튜닝 화면 표시 중에만 켜서 유휴 비용 절감).</summary>
     public bool PreviewEnabled
@@ -84,24 +102,54 @@ public sealed class TuningEngine : IDisposable
 
     public void Start()
     {
-        if (_running) return;
-        _running = true;
-        _thread = new Thread(ThreadMain)
+        lock (_lifecycleSync)
         {
-            IsBackground = true,
-            Priority = ThreadPriority.AboveNormal,
-            Name = "AxisTune-Engine",
-        };
-        _thread.Start();
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_thread is { IsAlive: true })
+                throw new InvalidOperationException("The engine worker is still running.");
+
+            _running = true;
+            _driverMissing = false;
+            _threadFailure = null;
+            _thread = new Thread(ThreadMain)
+            {
+                IsBackground = true,
+                Priority = ThreadPriority.AboveNormal,
+                Name = "AxisTune-Engine",
+            };
+            _thread.Start();
+        }
     }
 
-    public void Stop()
+    public EngineStopResult Stop(TimeSpan timeout)
     {
-        if (!_running) return;
-        _running = false;
-        _wake.Set();
-        _thread?.Join(2000);
-        _thread = null;
+        if (timeout < TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+
+        Thread? thread;
+        lock (_lifecycleSync)
+        {
+            thread = _thread;
+            if (thread is null)
+                return new EngineStopResult(EngineStopStatus.Completed);
+            _running = false;
+            try { _wake.Set(); }
+            catch (ObjectDisposedException ex) { return new EngineStopResult(EngineStopStatus.Failed, ex.Message); }
+        }
+
+        try
+        {
+            if (!thread.Join(timeout))
+                return new EngineStopResult(EngineStopStatus.TimedOut, "Engine worker did not stop before the timeout.");
+        }
+        catch (Exception ex)
+        {
+            return new EngineStopResult(EngineStopStatus.Failed, ex.Message);
+        }
+
+        lock (_lifecycleSync)
+            if (ReferenceEquals(_thread, thread)) _thread = null;
+        return new EngineStopResult(EngineStopStatus.Completed);
     }
 
     // ---- UI 스레드에서 호출하는 비동기 요청(명령 큐 경유) ----
@@ -116,7 +164,7 @@ public sealed class TuningEngine : IDisposable
             _selectedName = deviceName;
             _deviceIsGamepad = isGamepad;
             bool ok = OpenSelectedInternal();
-            if (ok && _enabled) ReapplyHide();
+            ReconcileOutputState();
             callback(ok);
             RaiseStatus();
         });
@@ -132,7 +180,7 @@ public sealed class TuningEngine : IDisposable
             if (wasManual != nowManual && _selectedDevice != 0)
             {
                 OpenSelectedInternal();
-                if (_enabled) ReapplyHide();
+                ReconcileOutputState();
             }
             RaiseStatus();
         });
@@ -187,20 +235,23 @@ public sealed class TuningEngine : IDisposable
 
     private void ThreadMain()
     {
-        if (!_sdl.Initialize())
-        {
-            _driverMissing = true;
-            RaiseStatus("SDL 초기화 실패");
-            return;
-        }
-
-        _virtual.RumbleReceived += OnRumbleReceived;
-        NativeTiming.Begin();
-        RaiseStatus();
-
-        var raw = XboxOutputState.Empty;
+        bool initialized = false;
+        bool timingStarted = false;
+        bool rumbleSubscribed = false;
+        Exception? failure = null;
         try
         {
+            if (!_sdl.Initialize())
+                throw new InvalidOperationException("SDL initialization failed.");
+            initialized = true;
+
+            _virtual.RumbleReceived += OnRumbleReceived;
+            rumbleSubscribed = true;
+            _dependencies.BeginNativeTiming();
+            timingStarted = true;
+            RaiseStatus();
+
+            var raw = XboxOutputState.Empty;
             while (_running)
             {
                 while (_commands.TryDequeue(out var cmd))
@@ -211,7 +262,7 @@ public sealed class TuningEngine : IDisposable
                 _sdl.Update();
                 ForwardPendingRumble();
 
-                bool output = _enabled && _virtual.IsConnected;
+                bool output = _requestedEnabled && _virtual.IsConnected;
                 bool capturing = _captureCallback is not null;
 
                 // 가상 패드 XInput 슬롯 조회(미보고 시 예외 → hot path 회피 위해 ~256틱마다만 시도).
@@ -259,51 +310,95 @@ public sealed class TuningEngine : IDisposable
                 }
             }
         }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
         finally
         {
-            // 정리는 반드시 같은 스레드에서(HidHide 복원 + SDL 종료).
-            DisableInternal();
-            _virtual.RumbleReceived -= OnRumbleReceived;
-            NativeTiming.End();
-            _sdl.Dispose();
+            // Each cleanup is independent: one failing native call must not skip the rest.
+            _requestedEnabled = false;
+            if (_virtual.IsConnected)
+                TryCleanup(() => _virtual.Submit(XboxOutputState.Empty), ref failure);
+            if (initialized)
+                TryCleanup(() => _sdl.SendRumble(0, 0), ref failure);
+            TryCleanup(_virtual.Disconnect, ref failure);
+            TryCleanup(_hidHide.Restore, ref failure);
+            _hideActive = false;
+            _virtualUserIndex = -1;
+            if (rumbleSubscribed)
+                TryCleanup(() => _virtual.RumbleReceived -= OnRumbleReceived, ref failure);
+            if (timingStarted)
+                TryCleanup(_dependencies.EndNativeTiming, ref failure);
+            TryCleanup(_sdl.Dispose, ref failure);
+
+            _threadFailure = failure;
+            _running = false;
+            RaiseStatus(failure?.Message);
         }
+    }
+
+    private static void TryCleanup(Action cleanup, ref Exception? failure)
+    {
+        try { cleanup(); }
+        catch (Exception ex) { failure ??= ex; }
     }
 
     private void EnableInternal()
     {
-        if (!_sdl.HasOpenDevice)
-        {
-            _enabled = true; // 의도는 On이지만 장치 없음 → NoDevice 상태로 표시
-            RaiseStatus();
-            return;
-        }
-
-        try
-        {
-            _virtual.Connect(); // ViGEmBus 미설치 시 예외
-            _driverMissing = false;
-        }
-        catch (Exception ex)
-        {
-            _driverMissing = true;
-            _enabled = false;
-            RaiseStatus($"ViGEmBus 연결 실패: {ex.Message}");
-            return;
-        }
-
-        ReapplyHide();
-        _enabled = true;
+        _requestedEnabled = true;
+        ReconcileOutputState();
         RaiseStatus();
     }
 
     private void DisableInternal()
     {
+        _requestedEnabled = false;
+        if (_virtual.IsConnected)
+        {
+            try { _virtual.Submit(XboxOutputState.Empty); } catch { }
+        }
+        try { _sdl.SendRumble(0, 0); } catch { }
         try { _virtual.Disconnect(); } catch { }
         try { _hidHide.Restore(); } catch { }
         _hideActive = false;
         _virtualUserIndex = -1;
-        _enabled = false;
         RaiseStatus();
+    }
+
+    private void ReconcileOutputState()
+    {
+        if (!_requestedEnabled || !_sdl.HasOpenDevice)
+        {
+            if (_virtual.IsConnected)
+                try { _virtual.Disconnect(); } catch (Exception ex) { _threadFailure ??= ex; }
+            try { _hidHide.Restore(); } catch (Exception ex) { _threadFailure ??= ex; }
+            _hideActive = false;
+            _virtualUserIndex = -1;
+            return;
+        }
+
+        if (!_virtual.IsConnected)
+        {
+            try
+            {
+                _virtual.Connect();
+                _driverMissing = false;
+                _threadFailure = null;
+            }
+            catch (Exception ex)
+            {
+                try { _virtual.Disconnect(); } catch (Exception cleanup) { _threadFailure ??= cleanup; }
+                _driverMissing = true;
+                _threadFailure = ex;
+                try { _hidHide.Restore(); } catch (Exception cleanup) { _threadFailure ??= cleanup; }
+                _hideActive = false;
+                RaiseStatus($"Virtual controller connection failed: {ex.Message}");
+                return;
+            }
+        }
+
+        ReapplyHide();
     }
 
     /// <summary>현재 선택 장치를 HidHide로 숨기고 앱을 화이트리스트에 등록.</summary>
@@ -438,9 +533,11 @@ public sealed class TuningEngine : IDisposable
     {
         EngineState state;
         if (_driverMissing) state = EngineState.DriverMissing;
-        else if (!_enabled) state = EngineState.Disabled;
+        else if (_threadFailure is not null) state = EngineState.Faulted;
+        else if (!_requestedEnabled) state = EngineState.Disabled;
         else if (!_sdl.HasOpenDevice) state = EngineState.NoDevice;
-        else state = EngineState.Active;
+        else if (_virtual.IsConnected) state = EngineState.Active;
+        else state = EngineState.Faulted;
 
         // 동작 중인데 원본을 숨기지 못한 경우(주로 XInput 컨트롤러) 경고 키를 전달(UI에서 현지화).
         if (message is null && state == EngineState.Active && !_hideActive)
@@ -448,17 +545,34 @@ public sealed class TuningEngine : IDisposable
             message = _hidHide.IsInstalled ? "Warn_HideFailedXInput" : "Warn_HideFailedNoHidHide";
         }
 
-        StatusChanged?.Invoke(new EngineStatus(
+        var status = new EngineStatus(
             state,
             _selectedName,
-            HidHideActive: _enabled && _hideActive,
+            HidHideActive: _requestedEnabled && _hideActive,
             message,
-            VirtualUserIndex: _virtualUserIndex));
+            VirtualUserIndex: _virtualUserIndex,
+            RequestedEnabled: _requestedEnabled,
+            InputAttached: _sdl.HasOpenDevice,
+            OutputConnected: _virtual.IsConnected,
+            Failure: _threadFailure?.Message);
+        lock (_statusSync) _status = status;
+        try { StatusChanged?.Invoke(status); } catch { }
     }
 
     public void Dispose()
     {
-        Stop();
-        _wake.Dispose();
+        lock (_lifecycleSync)
+            if (_disposed) return;
+
+        var result = Stop(TimeSpan.FromSeconds(5));
+        if (result.Status != EngineStopStatus.Completed)
+            return; // Keep the signal and thread reference alive for a safe retry.
+
+        lock (_lifecycleSync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _wake.Dispose();
+        }
     }
 }

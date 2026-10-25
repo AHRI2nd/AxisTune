@@ -14,7 +14,19 @@ public enum EngineState
 
     /// <summary>ViGEmBus 미설치/접근 불가로 가상 출력 불가.</summary>
     DriverMissing,
+
+    /// <summary>엔진 초기화 또는 입력/출력 처리에 실패.</summary>
+    Faulted,
 }
+
+public enum EngineStopStatus
+{
+    Completed,
+    TimedOut,
+    Failed,
+}
+
+public readonly record struct EngineStopResult(EngineStopStatus Status, string? Failure = null);
 
 /// <summary>UI로 전달되는 엔진 상태 스냅샷(불변).</summary>
 public readonly record struct EngineStatus(
@@ -22,4 +34,8 @@ public readonly record struct EngineStatus(
     string? DeviceName,
     bool HidHideActive,
     string? Message,
-    int VirtualUserIndex = -1);
+    int VirtualUserIndex = -1,
+    bool RequestedEnabled = false,
+    bool InputAttached = false,
+    bool OutputConnected = false,
+    string? Failure = null);

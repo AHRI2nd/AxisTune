@@ -543,7 +543,7 @@ public partial class MainViewModel : ObservableObject
         var loc = Localizer.Instance;
 
         _suppressToggle = true;
-        IsDriverEnabled = status.State is EngineState.Active or EngineState.NoDevice;
+        IsDriverEnabled = status.RequestedEnabled;
         _suppressToggle = false;
 
         (string textKey, string color) = status.State switch
@@ -551,6 +551,7 @@ public partial class MainViewModel : ObservableObject
             EngineState.Active => ("Status_Active", "#34C759"),
             EngineState.NoDevice => ("Status_NoDevice", "#FF9F0A"),
             EngineState.DriverMissing => ("Status_DriverMissing", "#FF3B30"),
+            EngineState.Faulted => ("Status_EngineFailure", "#FF3B30"),
             _ => ("Status_Disabled", "#9AA0A6"),
         };
         StatusText = loc.Get(textKey);
