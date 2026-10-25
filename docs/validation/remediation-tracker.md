@@ -1,0 +1,80 @@
+# Security and bug remediation tracker
+
+Statuses mean: `Open` = not yet verified; `CodeVerified` = owning code change and automated checks passed; `HardwarePending` = code checks passed but required Windows/driver/device evidence remains; `Blocked` = a documented dependency prevents the check; `Closed` = all required evidence is recorded. An audit row with a conditional risk is not considered a confirmed exploit merely because it is tracked.
+
+Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-remediation`. Expected task commits are listed individually; replace `pending` only after the named commit exists. Do not mark findings fixed ahead of their task evidence.
+
+## Primary audit findings
+
+| ID | Audit item | Planned task(s) | Required verification | Status | Commit |
+|---|---|---:|---|---|---|
+| F01 | Driver package publisher/version/hash verification | 05, 06 | Package allowlist, signature/hash and protected staging tests; Windows VM | Open | pending |
+| F02 | Temporary installer file replacement window | 05, 06 | Protected path and same-file identity tests; integrity-level VM | Open | pending |
+| F03 | Process-name shutdown and installer cleanup behavior | 02, 13, 15 | Exact process identity, timeout, recovery tests; uninstall VM | Open | pending |
+| F04 | HidHide shared active state ownership | 03 | Ownership/recovery unit tests; shared-driver VM | Open | pending |
+| F05 | HidHide restoration failures and lost durable state | 03, 15 | Journal failure/restart/multi-session tests; VM ACL validation | Open | pending |
+| F06 | Unscoped parent-device hiding | 04 | Device ancestry/class/container filtering tests; hardware matrix | Open | pending |
+| F07 | Virtual output starts despite hide failure or false status | 04 | Fail-closed state tests; actual game/API validation | Open | pending |
+| F08 | Engine initialization and worker exception lifecycle | 02 | Fault-injection lifecycle tests | Open | pending |
+| F09 | Engine stop timeout and premature resource disposal | 02, 15 | Stop timeout/handle lifetime tests; maintenance integration | Open | pending |
+| F10 | Enable before device selection does not reconcile output | 02 | Enable/select/reconnect state tests | Open | pending |
+| F11 | Raw joystick handle remains open after automatic-mode switch | 07 | Mode-switch handle ownership tests; physical controller | Open | pending |
+| F12 | Xbox 360 VID/PID filter hides physical controller | 07 | Virtual-device ancestry/identity tests; Xbox 360 hardware | Open | pending |
+| F13 | Hotplug can select stale or ambiguous device | 08 | Hotplug/identity/ambiguous-selection tests; USB/BT/Joy-Con | Open | pending |
+| F14 | Rumble remains active across disable/disconnect | 08 | Rumble epoch and zero-before-close tests; device validation | Open | pending |
+| F15 | Structurally invalid but parseable profile can crash startup | 10 | Null/limit/schema/migration validation tests | Open | pending |
+| F16 | Non-atomic settings persistence and lost exit flush | 12 | Atomic replace/failure/exit debounce tests | Open | pending |
+| F17 | Stale mapping capture can overwrite active profile | 09 | Capture generation/profile-switch race tests | Open | pending |
+| F18 | Invalid axis ranges and overlapping deadzones | 11 | Axis invariant boundary tests | Open | pending |
+| F19 | Installer reports success before process completion | 06 | Cancellation/exit-code/reboot/concurrency tests; VM installer | Open | pending |
+| F20 | Startup registration uses wrong user and survives uninstall | 14, 15, 21 | SID/ACL/status/uninstall tests; standard/elevated/alternate-user VM | Open | pending |
+| F21 | Manual workflow version input reaches PowerShell syntax | 16 | Malformed input/AST and workflow permission checks | Open | pending |
+| F22 | Curve editor clamp can throw for close points | 11 | Minimum spacing and endpoint drag tests | Open | pending |
+| F23 | Update failures can be shown as up-to-date | 17 | Typed network/metadata/SemVer outcome tests | Open | pending |
+| F24 | Curve marker differs from processed controller output | 18 | Preview/output coordinate equivalence tests; UI check | Open | pending |
+| F25 | Curve rendering rebuilds LUT and duplicate handlers fire | 19 | Cache invalidation/notification tests and allocation/frame measurement | Open | pending |
+
+## Supplemental risks and evidence gaps
+
+| ID | Risk/evidence gap | Planned task(s) | Required verification | Status | Commit |
+|---|---|---:|---|---|---|
+| G01 | ViGEm lifecycle, native updater, provenance and compatibility | 05, 22, 23 | Exact shipped version, official provenance, signatures/hashes, lifecycle/advisory review | Open | pending |
+| G02 | README makes an overbroad XInput claim | 04, 22, 23 | Claim tied to supported APIs and observed per-device behavior | Open | pending |
+| G03 | Framework-dependent install may lack required runtime | 16, 23 | Runtime-absent clean VM detects prerequisite and follows documented flow | Open | pending |
+| G04 | App, installer and uninstaller are unsigned | 22, 23 | Signer, timestamp, chain and artifact hash verification; otherwise release remains unsigned/blocked | Open | pending |
+| G05 | Fixed IPC names and ACL/peer identity are unverified | 03, 13, 15, 21 | Identity, ACL, process peer and cross-integrity VM tests | Open | pending |
+| G06 | Update ShellExecute URL is not constrained | 17 | Scheme/host/repository allowlist and rejection tests | Open | pending |
+| G07 | Broad elevated UI/native/network boundary | 21 | Real privilege operation matrix; minimum privilege or documented evidence-based architecture decision | Open | pending |
+| G08 | Non-finite input and generic rest-zero trigger calibration | 10, 11, 20, 23 | Finite neutral behavior, explicit calibration modes, representative raw-device tests | Open | pending |
+| G09 | Seqlock ordering lacks memory-model proof | 20, 23 | Barrier rationale, correlated-field stress, allocation and latency results | Open | pending |
+| G10 | Hardware, visual, DPI and sustained performance evidence missing | 23 | Windows install/device/UI/performance matrix with explicit NotTested entries | Open | pending |
+| G11 | Independent audit reviewer was unavailable | 24 | Reviewer result if available, otherwise disclose tool limitation and self-review scope | Open | pending |
+
+## Task commit ledger
+
+| Task | Commit message | Actual commit | Validation / remaining evidence |
+|---:|---|---|---|
+| 01 | `docs: establish remediation baseline and issue traceability` | this commit; see git log | Baseline commands and tracker scope recorded in this commit. |
+| 02 | `fix: make engine lifecycle and shutdown state reliable` | pending | Automated lifecycle tests; hardware integration later in Task 23. |
+| 03 | `fix: preserve HidHide ownership and durable recovery state` | pending | Fake/store tests; protected ACL and multi-session VM evidence later. |
+| 04 | `fix: restrict hide targets and gate unhidden virtual output` | pending | Target/fail-closed tests; game/API behavior later. |
+| 05 | `fix: authenticate and protect staged driver packages` | pending | Package and staging tests; integrity-level VM evidence later. |
+| 06 | `fix: await driver installations and report exact outcomes` | pending | Installer lifecycle tests and clean VM. |
+| 07 | `fix: enforce one input mode and identify virtual devices safely` | pending | Input handle and identity tests; controller evidence later. |
+| 08 | `fix: reconcile hotplug selection and stop stale rumble` | pending | Hotplug and rumble tests; USB/BT/Joy-Con checks later. |
+| 09 | `fix: scope binding capture to the active mapping session` | pending | Capture generation tests. |
+| 10 | `fix: validate profile documents before runtime loading` | pending | Schema, limits, corruption and migration tests. |
+| 11 | `fix: enforce axis invariants and calibrate raw mappings` | pending | Axis, curve and raw calibration boundary tests. |
+| 12 | `fix: persist settings atomically and flush pending edits` | pending | Save/replace/exit persistence tests. |
+| 13 | `fix: authenticate instance identity and local control messages` | pending | Process identity and IPC authorization tests; Windows ACL tests as applicable. |
+| 14 | `fix: bind startup registration to verified user and installation` | pending | Per-user registration tests and Windows account validation. |
+| 15 | `fix: scope installer shutdown and recover owned driver state` | pending | Maintenance helper tests and uninstall VM. |
+| 16 | `fix: validate manual build inputs and installer prerequisites` | pending | Workflow input checks, app/helper publish and Inno build. |
+| 17 | `fix: report update failures and restrict release links` | pending | Update outcome, SemVer and URL tests. |
+| 18 | `fix: align curve preview with processed controller output` | pending | Coordinate equivalence tests and visual confirmation. |
+| 19 | `perf: cache curve rendering and deduplicate edit notifications` | pending | Cache/notification tests and measured UI performance. |
+| 20 | `fix: enforce snapshot ordering and immutable profile boundaries` | pending | Snapshot stress and immutability tests; 0 B/tick recheck. |
+| 21 | `security: validate and minimize privileged control boundaries` | pending | Standard/elevated/alternate-credential Windows operation matrix. |
+| 22 | `build: document dependencies and verify signed distribution artifacts` | pending | Provenance, license and signing result; certificate availability may block signing. |
+| 23 | `test: record Windows installation controller and performance validation` | pending | Same-revision clean VM, hardware, UI and sustained performance evidence. |
+| 24 | `docs: close audit findings with verified remediation evidence` | pending | Fresh whole-branch review and per-finding evidence; unresolved items remain open. |
