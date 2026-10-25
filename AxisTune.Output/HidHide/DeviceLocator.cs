@@ -26,6 +26,44 @@ public sealed record HideTargetResolution(
 /// </summary>
 public static class DeviceLocator
 {
+    private static readonly string[] ViGEmBusHardwareIds =
+    [
+        @"Nefarius\ViGEmBus\Gen1",
+        @"Root\ViGEmBus",
+    ];
+
+    /// <summary>
+    /// Identify ViGEm children by a known bus hardware ID in their PnP ancestry.
+    /// VID/PID is deliberately insufficient because physical Xbox 360 pads use the same IDs.
+    /// </summary>
+    public static bool IsViGEmVirtualDevice(string? sdlInterfacePath)
+    {
+        if (string.IsNullOrWhiteSpace(sdlInterfacePath)
+            || !sdlInterfacePath.StartsWith("\\\\?\\HID#", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        try
+        {
+            string? instanceId = PnPDevice.GetInstanceIdFromInterfaceId(sdlInterfacePath);
+            if (string.IsNullOrWhiteSpace(instanceId)) return false;
+
+            IPnPDevice? device = PnPDevice.GetDeviceByInstanceId(instanceId, DeviceLocationFlags.Normal);
+            for (int depth = 0; device is not null && depth < 32; depth++, device = device.Parent)
+                if (HasViGEmBusHardwareId(device.HardwareIds))
+                    return true;
+        }
+        catch
+        {
+            // Unknown PnP identity is not enough to exclude a device from the user's list.
+        }
+
+        return false;
+    }
+
+    public static bool HasViGEmBusHardwareId(IEnumerable<string>? hardwareIds)
+        => hardwareIds is not null && hardwareIds.Any(id =>
+            ViGEmBusHardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase));
+
     /// <summary>
     /// Resolve only an exact HID interface for DirectInput. Parent nodes can represent a
     /// Bluetooth adapter or unrelated composite function, so they are never inferred here.

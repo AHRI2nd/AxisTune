@@ -85,8 +85,9 @@ public sealed unsafe class SdlGamepadService : IDisposable
     /// <summary>
     /// 연결된 모든 컨트롤러를 반환(게임패드 + 미인식 조이스틱). 미인식 장치는
     /// <see cref="DetectedGamepad.IsGamepad"/>=false로 표시되어 수동 매핑 대상이 된다.
+    /// DevicePath는 이 열거 단계에서만 조회되며 실시간 입력 틱에서는 PnP 조회를 하지 않는다.
     /// </summary>
-    public IReadOnlyList<DetectedGamepad> EnumerateControllers(bool includeVirtual = false)
+    public IReadOnlyList<DetectedGamepad> EnumerateControllers()
     {
         var result = new List<DetectedGamepad>();
         using var ids = SDL_GetJoysticks();
@@ -100,11 +101,9 @@ public sealed unsafe class SdlGamepadService : IDisposable
             ushort product = SDL_GetJoystickProductForID(id);
             var kind = isGamepad ? MapKind(SDL_GetGamepadTypeForID(id)) : GamepadKind.Unknown;
             string name = (isGamepad ? SDL_GetGamepadNameForID(id) : SDL_GetJoystickNameForID(id)) ?? "Unknown";
+            string? devicePath = SDL_GetJoystickPathForID(id);
 
-            var pad = new DetectedGamepad(instanceId, name, kind, vendor, product, isGamepad);
-            if (!includeVirtual && pad.IsLikelyVirtualXbox)
-                continue; // 가상 Xbox 패드는 입력원에서 제외(루프백 차단)
-            result.Add(pad);
+            result.Add(new DetectedGamepad(instanceId, name, kind, vendor, product, isGamepad, devicePath));
         }
         return result;
     }
@@ -112,7 +111,7 @@ public sealed unsafe class SdlGamepadService : IDisposable
     /// <summary>지정 장치를 입력원으로 연다(기존 장치는 닫는다).</summary>
     public bool OpenGamepad(uint instanceId)
     {
-        CloseGamepad();
+        CloseAll();
         var gp = SDL_OpenGamepad((SDL_JoystickID)instanceId);
         if (gp is null) return false;
         _gamepad = gp;
@@ -148,8 +147,7 @@ public sealed unsafe class SdlGamepadService : IDisposable
     /// <summary>지정 장치를 raw 조이스틱(수동 매핑) 모드로 연다. 기존 장치는 닫는다.</summary>
     public bool OpenJoystick(uint instanceId)
     {
-        CloseGamepad();
-        CloseJoystick();
+        CloseAll();
         var js = SDL_OpenJoystick((SDL_JoystickID)instanceId);
         if (js is null) return false;
         _joystick = js;

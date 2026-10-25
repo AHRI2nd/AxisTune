@@ -77,7 +77,11 @@ internal sealed class SdlEngineInput : IEngineInput
     public bool HasOpenDevice => _service.HasOpenDevice;
     public bool HasOpenJoystick => _service.HasOpenJoystick;
     public void Update() => _service.Update();
-    public IReadOnlyList<DetectedGamepad> EnumerateControllers() => _service.EnumerateControllers();
+    public IReadOnlyList<DetectedGamepad> EnumerateControllers()
+        => _service.EnumerateControllers()
+            .Select(static pad => pad with { IsVirtual = DeviceLocator.IsViGEmVirtualDevice(pad.DevicePath) })
+            .Where(static pad => !pad.IsVirtual)
+            .ToArray();
     public bool OpenGamepad(uint instanceId) => _service.OpenGamepad(instanceId);
     public bool OpenJoystick(uint instanceId) => _service.OpenJoystick(instanceId);
     public bool ReadState(ref XboxOutputState state) => _service.ReadState(ref state);
