@@ -2,6 +2,23 @@ using AxisTune.Core.Profiles;
 
 namespace AxisTune.App.Services;
 
+public readonly record struct CaptureTicket(long Generation);
+
+public enum CaptureEndReason
+{
+    Captured,
+    Cancelled,
+    Replaced,
+    NoDevice,
+    DeviceChanged,
+    MappingChanged,
+}
+
+public readonly record struct CaptureCompletion(
+    CaptureTicket Ticket,
+    CapturedInput? Input,
+    CaptureEndReason EndReason);
+
 public enum CaptureKind
 {
     Button,

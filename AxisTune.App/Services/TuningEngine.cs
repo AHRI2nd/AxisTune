@@ -58,7 +58,8 @@ public sealed class TuningEngine : IDisposable
     private readonly RawJoystickState _rawState = new();
 
     // "눌러서 바인딩" 캡처(엔진 스레드 전용).
-    private Action<CapturedInput?>? _captureCallback;
+    private CaptureTicket? _captureTicket;
+    private Action<CaptureCompletion>? _captureCallback;
     private RawJoystickState? _captureBaseline;
 
     // 진동 전달: 세대 토큰이 있는 단일 원자 슬롯, 콜백 경로에서도 할당하지 않는다.
@@ -169,6 +170,7 @@ public sealed class TuningEngine : IDisposable
         {
             if (_selectedDevice != instanceId)
             {
+                CompleteCapture(CaptureEndReason.DeviceChanged);
                 StopVirtualOutput();
                 try { _hidHide.Restore(); } catch { }
                 _hideActive = _hidHide.IsHiding;
@@ -189,6 +191,7 @@ public sealed class TuningEngine : IDisposable
     public void RequestSetMapping(ControllerMapping? mapping)
         => Post(() =>
         {
+            CompleteCapture(CaptureEndReason.MappingChanged);
             bool wasManual = _mapping is not null;
             _mapping = mapping;
             bool nowManual = mapping is not null;
@@ -205,33 +208,43 @@ public sealed class TuningEngine : IDisposable
         });
 
     /// <summary>"눌러서 바인딩": 다음으로 작동되는 물리 입력을 한 번 캡처해 콜백으로 보고.</summary>
-    public void RequestCaptureInput(Action<CapturedInput?> onResult)
+    public void RequestCaptureInput(CaptureTicket ticket, Action<CaptureCompletion> onResult)
         => Post(() =>
         {
+            ArgumentNullException.ThrowIfNull(onResult);
+            CompleteCapture(CaptureEndReason.Replaced);
             if (!_sdl.HasOpenJoystick)
             {
-                onResult(null);
+                onResult(new CaptureCompletion(ticket, null, CaptureEndReason.NoDevice));
                 return;
             }
             // 기준선 스냅샷(현재 눌린 입력은 무시).
-            _sdl.ReadRawState(_rawState);
+            if (!_sdl.ReadRawState(_rawState))
+            {
+                onResult(new CaptureCompletion(ticket, null, CaptureEndReason.NoDevice));
+                return;
+            }
             _captureBaseline = CopyRaw(_rawState);
+            _captureTicket = ticket;
             _captureCallback = onResult;
         });
 
-    public void RequestCancelCapture()
+    public void RequestCancelCapture(CaptureTicket ticket)
         => Post(() =>
         {
-            _captureCallback?.Invoke(null);
-            _captureCallback = null;
-            _captureBaseline = null;
+            if (_captureTicket == ticket)
+                CompleteCapture(CaptureEndReason.Cancelled);
         });
 
     public void RequestSetEnabled(bool enabled)
         => Post(() =>
         {
             if (enabled) EnableInternal();
-            else DisableInternal();
+            else
+            {
+                CompleteCapture(CaptureEndReason.MappingChanged);
+                DisableInternal();
+            }
         });
 
     /// <summary>현재 선택 장치를 적절한 모드(게임패드/조이스틱)로 연다(엔진 스레드).</summary>
@@ -341,6 +354,7 @@ public sealed class TuningEngine : IDisposable
         finally
         {
             // Each cleanup is independent: one failing native call must not skip the rest.
+            CompleteCapture(CaptureEndReason.Cancelled);
             _requestedEnabled = false;
             StopVirtualOutput();
             if (initialized)
@@ -398,6 +412,7 @@ public sealed class TuningEngine : IDisposable
 
     private void HandleSelectedDeviceRemoved()
     {
+        CompleteCapture(CaptureEndReason.DeviceChanged);
         StopVirtualOutput();
         RecoveryResult restore;
         try { restore = _hidHide.Restore(); }
@@ -564,7 +579,7 @@ public sealed class TuningEngine : IDisposable
         for (int i = 0; i < nButtons; i++)
             if (cur.Buttons[i] && !baseline.Buttons[i])
             {
-                FinishCapture(cb, new CapturedInput(CaptureKind.Button, i, 0, default));
+                FinishCapture(new CapturedInput(CaptureKind.Button, i, 0, default));
                 return;
             }
 
@@ -574,7 +589,7 @@ public sealed class TuningEngine : IDisposable
             byte b = cur.Hats[i];
             if (b != 0 && b != baseline.Hats[i])
             {
-                FinishCapture(cb, new CapturedInput(CaptureKind.Hat, i, 0, FirstHatDirection(b)));
+                FinishCapture(new CapturedInput(CaptureKind.Hat, i, 0, FirstHatDirection(b)));
                 return;
             }
         }
@@ -585,17 +600,36 @@ public sealed class TuningEngine : IDisposable
             int delta = cur.Axes[i] - baseline.Axes[i];
             if (Math.Abs(delta) > CaptureAxisThreshold)
             {
-                FinishCapture(cb, new CapturedInput(CaptureKind.Axis, i, delta > 0 ? 1 : -1, default));
+                FinishCapture(new CapturedInput(CaptureKind.Axis, i, delta > 0 ? 1 : -1, default));
                 return;
             }
         }
     }
 
-    private void FinishCapture(Action<CapturedInput?> callback, CapturedInput value)
+    private void FinishCapture(CapturedInput value)
     {
+        var ticket = _captureTicket;
+        var callback = _captureCallback;
+        if (ticket is null || callback is null) return;
+        _captureTicket = null;
         _captureCallback = null;
         _captureBaseline = null;
-        callback(value);
+        try { callback(new CaptureCompletion(ticket.Value, value, CaptureEndReason.Captured)); }
+        catch { /* UI callback failures must not terminate the input worker. */ }
+    }
+
+    private void CompleteCapture(CaptureEndReason reason)
+    {
+        var ticket = _captureTicket;
+        var callback = _captureCallback;
+        _captureTicket = null;
+        _captureCallback = null;
+        _captureBaseline = null;
+        if (ticket is not null && callback is not null)
+        {
+            try { callback(new CaptureCompletion(ticket.Value, null, reason)); }
+            catch { /* UI callback failures must not terminate the input worker. */ }
+        }
     }
 
     private static HatDirection FirstHatDirection(byte b)

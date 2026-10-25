@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Threading;
 using AxisTune.App.Localization;
 using AxisTune.App.Services;
 using AxisTune.Core.Controls;
@@ -30,7 +29,6 @@ public partial class MappingViewModel : ObservableObject
         ("Ch_LT", AxisChannel.LeftTrigger), ("Ch_RT", AxisChannel.RightTrigger),
     };
 
-    private readonly TuningEngine _engine;
     private readonly Dictionary<XboxButton, (CaptureKind Kind, int Index, HatDirection Dir)> _buttons = new();
     private readonly Dictionary<AxisChannel, (int Index, bool Invert)> _axes = new();
 
@@ -41,12 +39,14 @@ public partial class MappingViewModel : ObservableObject
 
     /// <summary>매핑이 바뀌면 발생(상위 VM이 저장 + 엔진 적용).</summary>
     public event Action? Changed;
+    public event Action<MappingViewModel, BindingRowViewModel>? CaptureRequested;
+    public event Action<MappingViewModel>? CaptureCancellationRequested;
 
     private BindingRowViewModel? _capturingRow;
+    private CaptureTicket? _captureTicket;
 
-    public MappingViewModel(TuningEngine engine, ControllerMappingDto? dto)
+    public MappingViewModel(ControllerMappingDto? dto)
     {
-        _engine = engine;
         BuildRows();
         LoadFrom(dto);
     }
@@ -100,6 +100,7 @@ public partial class MappingViewModel : ObservableObject
     [RelayCommand]
     private void ClearAll()
     {
+        CaptureCancellationRequested?.Invoke(this);
         _buttons.Clear();
         _axes.Clear();
         RefreshAll();
@@ -108,28 +109,33 @@ public partial class MappingViewModel : ObservableObject
 
     private void BeginBind(BindingRowViewModel row)
     {
-        // 진행 중이던 캡처가 있으면 취소.
-        if (_capturingRow is not null)
-        {
-            _engine.RequestCancelCapture();
-            _capturingRow.IsCapturing = false;
-        }
+        CaptureRequested?.Invoke(this, row);
+    }
 
+    internal void BeginCapture(CaptureTicket ticket, BindingRowViewModel row)
+    {
+        EndCaptureVisuals();
+        _captureTicket = ticket;
         _capturingRow = row;
         row.IsCapturing = true;
         IsCapturing = true;
-        _engine.RequestCaptureInput(result =>
-            Dispatcher.UIThread.Post(() => OnCaptured(row, result)));
     }
 
-    private void OnCaptured(BindingRowViewModel row, CapturedInput? captured)
+    internal void CancelCapture(CaptureTicket ticket)
     {
-        row.IsCapturing = false;
-        IsCapturing = false;
-        _capturingRow = null;
+        if (_captureTicket != ticket) return;
+        _captureTicket = null;
+        EndCaptureVisuals();
+    }
 
-        if (captured is null) return;
-        var cap = captured.Value;
+    internal void CompleteCapture(CaptureCompletion completion)
+    {
+        if (_captureTicket != completion.Ticket || _capturingRow is null) return;
+        var row = _capturingRow;
+        _captureTicket = null;
+        EndCaptureVisuals();
+
+        if (completion.Input is not CapturedInput cap) return;
 
         if (!row.IsAxis)
         {
@@ -152,8 +158,17 @@ public partial class MappingViewModel : ObservableObject
         RaiseChanged();
     }
 
+    private void EndCaptureVisuals()
+    {
+        if (_capturingRow is not null)
+            _capturingRow.IsCapturing = false;
+        IsCapturing = false;
+        _capturingRow = null;
+    }
+
     private void ClearBinding(BindingRowViewModel row)
     {
+        CaptureCancellationRequested?.Invoke(this);
         if (row.IsAxis) _axes.Remove(row.Axis);
         else _buttons.Remove(row.Button);
         RefreshRow(row);
@@ -185,7 +200,6 @@ public partial class MappingViewModel : ObservableObject
 
     private void RaiseChanged()
     {
-        _engine.RequestSetMapping(ToMapping());
         Changed?.Invoke();
     }
 }

@@ -35,6 +35,8 @@ public partial class MainViewModel : ObservableObject
     private bool _suppressToggle;
     private bool _loadingProfile;
     private EngineStatus _lastStatus;
+    private readonly MappingCaptureSession _mappingCapture = new();
+    private MappingViewModel? _captureOwner;
 
     public ObservableCollection<DeviceItemViewModel> Devices { get; } = new();
     public ObservableCollection<ProfileListItemViewModel> Profiles { get; } = new();
@@ -158,6 +160,7 @@ public partial class MainViewModel : ObservableObject
 
     private void LoadActiveProfile()
     {
+        InvalidateMappingCapture();
         _loadingProfile = true;
 
         EnsureAxisCount(_activeProfile);
@@ -171,9 +174,16 @@ public partial class MainViewModel : ObservableObject
 
         BuildChannels();
 
-        if (Mapping is not null) Mapping.Changed -= OnMappingChanged;
-        Mapping = new MappingViewModel(_engine, _activeProfile.Mapping);
+        if (Mapping is not null)
+        {
+            Mapping.Changed -= OnMappingChanged;
+            Mapping.CaptureRequested -= OnMappingCaptureRequested;
+            Mapping.CaptureCancellationRequested -= OnMappingCaptureCancellationRequested;
+        }
+        Mapping = new MappingViewModel(_activeProfile.Mapping);
         Mapping.Changed += OnMappingChanged;
+        Mapping.CaptureRequested += OnMappingCaptureRequested;
+        Mapping.CaptureCancellationRequested += OnMappingCaptureCancellationRequested;
 
         _loadingProfile = false;
     }
@@ -256,6 +266,9 @@ public partial class MainViewModel : ObservableObject
     {
         if (_loadingProfile) return;
 
+        if (!value)
+            InvalidateMappingCapture();
+
         if (value)
         {
             // 현재 매핑(비어 있을 수 있음)을 활성화 → 엔진이 조이스틱 모드로 전환.
@@ -273,10 +286,49 @@ public partial class MainViewModel : ObservableObject
     private void OnMappingChanged()
     {
         if (_loadingProfile) return;
-        // 매핑이 켜져 있을 때만 프로파일에 반영(엔진은 MappingViewModel이 이미 갱신).
         if (ManualMappingEnabled)
+        {
             _activeProfile.Mapping = Mapping.ToDto();
+            _engine.RequestSetMapping(Mapping.ToMapping());
+        }
         SaveSoon();
+    }
+
+    private void OnMappingCaptureRequested(MappingViewModel owner, BindingRowViewModel row)
+    {
+        InvalidateMappingCapture();
+        if (!ReferenceEquals(owner, Mapping)) return;
+
+        var ticket = _mappingCapture.Begin(owner, row);
+        _captureOwner = owner;
+        owner.BeginCapture(ticket, row);
+        _engine.RequestCaptureInput(ticket, completion =>
+            Dispatcher.UIThread.Post(() => OnMappingCaptureCompleted(owner, row, completion)));
+    }
+
+    private void OnMappingCaptureCancellationRequested(MappingViewModel owner)
+    {
+        if (ReferenceEquals(owner, Mapping))
+            InvalidateMappingCapture();
+    }
+
+    private void OnMappingCaptureCompleted(
+        MappingViewModel owner,
+        BindingRowViewModel row,
+        CaptureCompletion completion)
+    {
+        if (!_mappingCapture.TryComplete(completion.Ticket, owner, row, Mapping)) return;
+        _captureOwner = null;
+        owner.CompleteCapture(completion);
+    }
+
+    private void InvalidateMappingCapture()
+    {
+        var ticket = _mappingCapture.Invalidate();
+        if (ticket is null) return;
+        _captureOwner?.CancelCapture(ticket.Value);
+        _captureOwner = null;
+        _engine.RequestCancelCapture(ticket.Value);
     }
 
     private void OnChannelChanged(AxisTuningViewModel channel)
@@ -411,6 +463,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSelectedDeviceChanged(DeviceItemViewModel? value)
     {
+        InvalidateMappingCapture();
         if (value is null) return;
 
         // 미인식 장치는 수동 매핑이 필요 → 자동으로 켠다.

@@ -152,6 +152,36 @@ public sealed class EngineLifecycleTests
             TimeSpan.FromMilliseconds(100)));
     }
 
+    [Fact]
+    public async Task OldCaptureCancel_DoesNotCancelNewTicket()
+    {
+        var input = new FakeInput();
+        using var engine = CreateEngine(input, new FakeOutput());
+        engine.Start();
+        Assert.True(SpinWait.SpinUntil(() => input.Initialized, TimeSpan.FromSeconds(2)));
+
+        var selected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.RequestSelectDevice(1, "Raw pad", false, ok => selected.TrySetResult(ok));
+        Assert.True(await selected.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+
+        var firstTicket = new CaptureTicket(100);
+        var secondTicket = new CaptureTicket(101);
+        var first = new TaskCompletionSource<CaptureCompletion>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource<CaptureCompletion>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.RequestCaptureInput(firstTicket, completion => first.TrySetResult(completion));
+        Assert.True(SpinWait.SpinUntil(() => input.RawReadCount > 0, TimeSpan.FromSeconds(2)));
+        engine.RequestCaptureInput(secondTicket, completion => second.TrySetResult(completion));
+        Assert.Equal(CaptureEndReason.Replaced, (await first.Task.WaitAsync(TimeSpan.FromSeconds(2))).EndReason);
+
+        engine.RequestCancelCapture(firstTicket); // A late cancel from the first UI request.
+        engine.RequestCancelCapture(secondTicket);
+        var secondCompletion = await second.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(secondTicket, secondCompletion.Ticket);
+        Assert.Equal(CaptureEndReason.Cancelled, secondCompletion.EndReason);
+
+        Assert.Equal(EngineStopStatus.Completed, engine.Stop(TimeSpan.FromSeconds(2)).Status);
+    }
+
     private static TuningEngine CreateEngine(FakeInput input, FakeOutput output, FakeHide? hide = null)
         => new(new EngineDependencies(input, output, hide ?? new FakeHide(), static () => { }, static () => { }));
 
@@ -171,6 +201,8 @@ public sealed class EngineLifecycleTests
         private int _initializedOnce;
         private int _updatedOnce;
         private bool _open;
+        private bool _joystick;
+        private int _rawReadCount;
         private int _nextDeviceEvents;
 
         public int InitializationFailuresRemaining { get; set; }
@@ -185,7 +217,8 @@ public sealed class EngineLifecycleTests
         public ConcurrentQueue<(ushort Low, ushort High)> RumbleCommands { get; } = new();
         public int CloseDeviceCount { get; private set; }
         public bool HasOpenDevice => _open;
-        public bool HasOpenJoystick => false;
+        public bool HasOpenJoystick => _open && _joystick;
+        public int RawReadCount => Volatile.Read(ref _rawReadCount);
 
         public bool Initialize()
         {
@@ -216,23 +249,23 @@ public sealed class EngineLifecycleTests
         public void ReportDeviceEvents(bool selectedRemoved)
             => Interlocked.Exchange(ref _nextDeviceEvents, selectedRemoved ? 3 : 1);
         public IReadOnlyList<DetectedGamepad> EnumerateControllers() => [];
-        public bool OpenGamepad(uint instanceId) { _open = true; return true; }
-        public bool OpenJoystick(uint instanceId) { _open = true; return true; }
-        public void CloseDevice() { CloseDeviceCount++; _open = false; }
+        public bool OpenGamepad(uint instanceId) { _open = true; _joystick = false; return true; }
+        public bool OpenJoystick(uint instanceId) { _open = true; _joystick = true; return true; }
+        public void CloseDevice() { CloseDeviceCount++; _open = false; _joystick = false; }
         public bool ReadState(ref XboxOutputState state)
         {
             if (BlockRead) ReleaseRead.Wait();
             if (ThrowOnRead) throw new InvalidOperationException("read fault");
             return true;
         }
-        public bool ReadRawState(RawJoystickState state) => true;
+        public bool ReadRawState(RawJoystickState state) { Interlocked.Increment(ref _rawReadCount); return true; }
         public string? GetOpenDevicePath() => @"\\?\HID#TEST";
         public HideTargetResolution ResolveHideTargets(bool isXInput)
             => isXInput
                 ? new HideTargetResolution(HideTargetStatus.Unsupported, [])
                 : new HideTargetResolution(HideTargetStatus.Supported, ["HID\\TEST\\COL01"]);
         public void SendRumble(ushort lowFrequency, ushort highFrequency) => RumbleCommands.Enqueue((lowFrequency, highFrequency));
-        public void Dispose() { DisposeCount++; Initialized = false; _open = false; }
+        public void Dispose() { DisposeCount++; Initialized = false; _open = false; _joystick = false; }
     }
 
     private sealed class FakeOutput : IEngineOutput
