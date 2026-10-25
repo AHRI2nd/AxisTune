@@ -25,6 +25,7 @@ public partial class App : Application
     private EngineStatus _lastStatus;
     private Size _lastClientSize;
     private bool _isExiting;
+    private Task<bool>? _exitTask;
     private bool _engineShutDown;
     private bool _canSaveSettings = true;
 
@@ -199,54 +200,78 @@ public partial class App : Application
         }
     }
 
-    private void ShowMainWindow()
+    private bool ShowMainWindow()
     {
-        if (_mainWindow is null) return;
+        if (_mainWindow is null) return false;
         _mainWindow.Show();
         _mainWindow.WindowState = WindowState.Normal;
         _mainWindow.Activate();
+        return true;
     }
 
-    /// <summary>두 번째 인스턴스가 실행됐을 때 기존 창을 앞으로 가져온다.</summary>
-    public void ActivateMainWindow() => ShowMainWindow();
-
-    /// <summary>외부(제거 관리자 등)에서 정상 종료를 요청 — 드라이버 정리 후 완전 종료.</summary>
-    public void RequestQuit() => ExitApplication();
+    internal Task<bool> HandleInstanceRequestAsync(InstanceVerb verb)
+        => verb == InstanceVerb.ShowWindow
+            ? Task.FromResult(ShowMainWindow())
+            : PrepareExitAsync();
 
     private async void ExitApplication()
     {
-        if (_isExiting) return;
-        _isExiting = true;
-        SaveWindowSize();
+        if (await PrepareExitAsync()) CompleteInstanceQuit();
+    }
 
-        SaveResult persistence;
+    private Task<bool> PrepareExitAsync()
+    {
+        if (_exitTask is not null) return _exitTask;
+        _isExiting = true;
+        _exitTask = ExitApplicationCoreAsync();
+        return _exitTask;
+    }
+
+    private async Task<bool> ExitApplicationCoreAsync()
+    {
         try
         {
-            persistence = _viewModel is null
-                ? new SaveResult(true)
-                : await _viewModel.FlushPendingAsync();
-        }
-        catch (Exception ex)
-        {
-            persistence = new SaveResult(false, ex.Message);
-        }
+            SaveWindowSize();
 
-        if (!persistence.Success)
-        {
-            _isExiting = false;
-            _viewModel?.NotifyPersistenceFailure();
-            ShowMainWindow();
-            return;
-        }
+            SaveResult persistence;
+            try
+            {
+                persistence = _viewModel is null
+                    ? new SaveResult(true)
+                    : await _viewModel.FlushPendingAsync();
+            }
+            catch (Exception ex)
+            {
+                persistence = new SaveResult(false, ex.Message);
+            }
 
-        if (!ShutdownEngine())
-        {
-            _isExiting = false;
-            ShowMainWindow();
-            return;
-        }
-        _trayIcon?.Dispose();
+            if (!persistence.Success)
+            {
+                _viewModel?.NotifyPersistenceFailure();
+                return RestoreWindowAfterFailedExit();
+            }
 
+            if (!ShutdownEngine()) return RestoreWindowAfterFailedExit();
+            return true;
+        }
+        catch
+        {
+            return RestoreWindowAfterFailedExit();
+        }
+    }
+
+    private bool RestoreWindowAfterFailedExit()
+    {
+        _isExiting = false;
+        _exitTask = null;
+        ShowMainWindow();
+        return false;
+    }
+
+    internal void CompleteInstanceQuit()
+    {
+        if (!_engineShutDown) return;
+        try { _trayIcon?.Dispose(); } catch { }
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             desktop.Shutdown();
     }

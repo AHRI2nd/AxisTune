@@ -52,29 +52,13 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent shellexec runasoriginaluser
 
 [Code]
-const
-  EVENT_MODIFY_STATE = $0002;
-
-function OpenEventApi(dwDesiredAccess: Cardinal; bInheritHandle: Cardinal; lpName: string): Cardinal;
-  external 'OpenEventW@kernel32.dll stdcall';
-function SetEventApi(hEvent: Cardinal): Cardinal;
-  external 'SetEvent@kernel32.dll stdcall';
-function CloseHandleApi(hObject: Cardinal): Cardinal;
-  external 'CloseHandle@kernel32.dll stdcall';
-
-// 실행 중인 AxisTune를 멈춘다: 먼저 정상 종료 신호(드라이버 복원), 안 죽으면 강제종료.
+// 실행 중인 AxisTune에 인증된 정상 종료를 요청한 뒤 남은 프로세스만 정리한다.
 procedure StopRunningApp();
 var
-  h: Cardinal;
   rc: Integer;
 begin
-  h := OpenEventApi(EVENT_MODIFY_STATE, 0, 'AxisTune-8F3A1C2E-Quit');
-  if h <> 0 then
-  begin
-    SetEventApi(h);
-    CloseHandleApi(h);
-    Sleep(3000); // 드라이버 정리 후 정상 종료 대기
-  end;
+  Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Sleep(3000); // 입력 엔진과 저장 정리 후 종료 대기
   // 남아 있으면 강제 종료(파일 잠금 해제)
   Exec('taskkill.exe', '/F /IM {#MyAppExeName} /T', '', SW_HIDE, ewWaitUntilTerminated, rc);
   Sleep(500);

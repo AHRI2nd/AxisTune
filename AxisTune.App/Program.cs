@@ -1,45 +1,41 @@
 using System;
 using System.IO;
-using System.Threading;
 using Avalonia;
 using Avalonia.Threading;
+using AxisTune.App.Services;
 
 namespace AxisTune.App;
 
 class Program
 {
-    private const string MutexName = "AxisTune-8F3A1C2E-SingleInstance";
-    private const string ShowEventName = "AxisTune-8F3A1C2E-ShowWindow";
-    private const string QuitEventName = "AxisTune-8F3A1C2E-Quit";
-
-    private static Mutex? _mutex;
-    private static EventWaitHandle? _showEvent;
-    private static EventWaitHandle? _quitEvent;
-
     // Initialization code. Don't use any Avalonia, third-party APIs or any
     // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
     // yet and stuff might break.
     [STAThread]
     public static void Main(string[] args)
     {
-        // 중복 실행 방지: 이미 실행 중이면 기존 창을 띄우라고 신호하고 종료.
-        _mutex = new Mutex(initiallyOwned: true, MutexName, out bool isFirstInstance);
-        if (!isFirstInstance)
+        InstanceIdentity identity;
+        try { identity = InstanceIdentity.CaptureCurrent(); }
+        catch (Exception ex)
         {
-            try
-            {
-                if (EventWaitHandle.TryOpenExisting(ShowEventName, out var existing))
-                {
-                    existing.Set();
-                    existing.Dispose();
-                }
-            }
-            catch { /* 신호 실패는 무시 */ }
+            LogCrash("InstanceIdentity", ex);
             return;
         }
 
-        StartSignalListeners();
+        using var registration = new InstanceRegistration(identity);
+        bool quitRequest = args.Any(arg => string.Equals(arg, "--quit", StringComparison.OrdinalIgnoreCase));
+        if (!registration.IsPrimary)
+        {
+            InstanceVerb verb = quitRequest ? InstanceVerb.Quit : InstanceVerb.ShowWindow;
+            try { _ = InstanceIpc.SendAsync(identity, verb).GetAwaiter().GetResult(); }
+            catch { }
+            return;
+        }
+        if (quitRequest) return;
+
         SetupGlobalExceptionHandlers();
+        using var ipcCancellation = new CancellationTokenSource();
+        Task ipcTask = InstanceIpc.RunServerAsync(identity, DispatchInstanceRequestAsync, CompleteInstanceQuitAsync, ipcCancellation.Token);
 
         try
         {
@@ -52,7 +48,8 @@ class Program
         }
         finally
         {
-            GC.KeepAlive(_mutex);
+            ipcCancellation.Cancel();
+            try { ipcTask.GetAwaiter().GetResult(); } catch { }
         }
     }
 
@@ -66,36 +63,30 @@ class Program
             .WithInterFont()
             .LogToTrace();
 
-    /// <summary>
-    /// 외부 신호 처리:
-    /// - Show: 두 번째 인스턴스가 보낸 신호 → 기존 창을 앞으로.
-    /// - Quit: 제거 관리자가 보낸 신호 → 드라이버 정리 후 정상 종료.
-    /// </summary>
-    private static void StartSignalListeners()
+    private static Task<bool> DispatchInstanceRequestAsync(InstanceVerb verb)
     {
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-        _quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
-
-        var thread = new Thread(() =>
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(async () =>
         {
-            var handles = new WaitHandle[] { _showEvent, _quitEvent };
-            while (true)
+            try
             {
-                int index;
-                try { index = WaitHandle.WaitAny(handles); }
-                catch { break; }
-
-                if (index == 0)
-                    Dispatcher.UIThread.Post(() => (Application.Current as App)?.ActivateMainWindow());
-                else if (index == 1)
-                    Dispatcher.UIThread.Post(() => (Application.Current as App)?.RequestQuit());
+                var app = Application.Current as App;
+                completion.TrySetResult(app is not null && await app.HandleInstanceRequestAsync(verb));
             }
-        })
+            catch { completion.TrySetResult(false); }
+        });
+        return completion.Task;
+    }
+
+    private static Task CompleteInstanceQuitAsync()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(() =>
         {
-            IsBackground = true,
-            Name = "AxisTune-Signals",
-        };
-        thread.Start();
+            try { (Application.Current as App)?.CompleteInstanceQuit(); }
+            finally { completion.TrySetResult(); }
+        });
+        return completion.Task;
     }
 
     private static void SetupGlobalExceptionHandlers()
