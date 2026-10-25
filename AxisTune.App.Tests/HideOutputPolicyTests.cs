@@ -110,9 +110,11 @@ public sealed class HideOutputPolicyTests
         public bool HasOpenJoystick => false;
         public bool Initialize() { Initialized = true; return true; }
         public void Update() { }
+        public DeviceEventBatch PollDeviceEvents(uint selectedInstanceId) => default;
         public IReadOnlyList<DetectedGamepad> EnumerateControllers() => [];
         public bool OpenGamepad(uint instanceId) { HasOpenDevice = true; return true; }
         public bool OpenJoystick(uint instanceId) { HasOpenDevice = true; return true; }
+        public void CloseDevice() => HasOpenDevice = false;
         public bool ReadState(ref XboxOutputState state) => true;
         public bool ReadRawState(RawJoystickState state) => true;
         public string? GetOpenDevicePath() => @"\\?\HID#TEST";

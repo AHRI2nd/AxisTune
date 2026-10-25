@@ -12,9 +12,11 @@ public interface IEngineInput : IDisposable
     bool HasOpenDevice { get; }
     bool HasOpenJoystick { get; }
     void Update();
+    DeviceEventBatch PollDeviceEvents(uint selectedInstanceId);
     IReadOnlyList<DetectedGamepad> EnumerateControllers();
     bool OpenGamepad(uint instanceId);
     bool OpenJoystick(uint instanceId);
+    void CloseDevice();
     bool ReadState(ref XboxOutputState state);
     bool ReadRawState(RawJoystickState state);
     string? GetOpenDevicePath();
@@ -77,6 +79,7 @@ internal sealed class SdlEngineInput : IEngineInput
     public bool HasOpenDevice => _service.HasOpenDevice;
     public bool HasOpenJoystick => _service.HasOpenJoystick;
     public void Update() => _service.Update();
+    public DeviceEventBatch PollDeviceEvents(uint selectedInstanceId) => _service.PollDeviceEvents(selectedInstanceId);
     public IReadOnlyList<DetectedGamepad> EnumerateControllers()
         => _service.EnumerateControllers()
             .Select(static pad => pad with { IsVirtual = DeviceLocator.IsViGEmVirtualDevice(pad.DevicePath) })
@@ -84,6 +87,7 @@ internal sealed class SdlEngineInput : IEngineInput
             .ToArray();
     public bool OpenGamepad(uint instanceId) => _service.OpenGamepad(instanceId);
     public bool OpenJoystick(uint instanceId) => _service.OpenJoystick(instanceId);
+    public void CloseDevice() => _service.CloseDevice();
     public bool ReadState(ref XboxOutputState state) => _service.ReadState(ref state);
     public bool ReadRawState(RawJoystickState state) => _service.ReadRawState(state);
     public string? GetOpenDevicePath() => _service.GetOpenDevicePath();

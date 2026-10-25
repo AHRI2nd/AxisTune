@@ -61,8 +61,9 @@ public sealed class TuningEngine : IDisposable
     private Action<CapturedInput?>? _captureCallback;
     private RawJoystickState? _captureBaseline;
 
-    // 진동 전달: ViGEm 콜백(임의 스레드) → 엔진 스레드. -1 = 대기 없음.
-    private int _pendingRumble = -1;
+    // 진동 전달: 세대 토큰이 있는 단일 원자 슬롯, 콜백 경로에서도 할당하지 않는다.
+    private readonly RumbleEpochMailbox _rumbleMailbox = new();
+    private Action<byte, byte>? _rumbleHandler;
 
     // 실시간 프리뷰: 에디터가 열려 있을 때만 raw/processed를 발행(seqlock).
     private volatile bool _previewEnabled;
@@ -72,6 +73,7 @@ public sealed class TuningEngine : IDisposable
 
     /// <summary>상태 변경 알림(엔진 스레드에서 발생 — 구독자가 UI 스레드로 마샬링해야 함).</summary>
     public event Action<EngineStatus>? StatusChanged;
+    public event Action<IReadOnlyList<DetectedGamepad>, bool>? DeviceListChanged;
 
     public TuningEngine() : this(EngineDependencies.CreateProduction()) { }
 
@@ -165,11 +167,11 @@ public sealed class TuningEngine : IDisposable
     public void RequestSelectDevice(uint instanceId, string deviceName, bool isGamepad, Action<bool> callback, bool isLikelyXInput = false)
         => Post(() =>
         {
-            if (_selectedDevice != instanceId && _virtual.IsConnected)
+            if (_selectedDevice != instanceId)
             {
-                try { _virtual.Submit(XboxOutputState.Empty); } catch { }
-                try { _virtual.Disconnect(); } catch { }
-                _virtualUserIndex = -1;
+                StopVirtualOutput();
+                try { _hidHide.Restore(); } catch { }
+                _hideActive = _hidHide.IsHiding;
             }
             _selectedDevice = instanceId;
             _selectedName = deviceName;
@@ -194,11 +196,7 @@ public sealed class TuningEngine : IDisposable
             // 모드(게임패드↔조이스틱)가 달라지면 재오픈 필요.
             if (wasManual != nowManual && _selectedDevice != 0)
             {
-                if (_virtual.IsConnected)
-                {
-                    try { _virtual.Submit(XboxOutputState.Empty); } catch { }
-                    try { _virtual.Disconnect(); } catch { }
-                }
+                StopVirtualOutput();
                 OpenSelectedInternal();
                 _hideConfiguredDevice = 0;
                 ReconcileOutputState();
@@ -258,7 +256,6 @@ public sealed class TuningEngine : IDisposable
     {
         bool initialized = false;
         bool timingStarted = false;
-        bool rumbleSubscribed = false;
         Exception? failure = null;
         try
         {
@@ -266,8 +263,6 @@ public sealed class TuningEngine : IDisposable
                 throw new InvalidOperationException("SDL initialization failed.");
             initialized = true;
 
-            _virtual.RumbleReceived += OnRumbleReceived;
-            rumbleSubscribed = true;
             _dependencies.BeginNativeTiming();
             timingStarted = true;
             RaiseStatus();
@@ -281,6 +276,14 @@ public sealed class TuningEngine : IDisposable
                 }
 
                 _sdl.Update();
+                DeviceEventBatch deviceEvents = _sdl.PollDeviceEvents(_selectedDevice);
+                if (deviceEvents.HasDeviceChanges)
+                {
+                    if (deviceEvents.SelectedDeviceRemoved)
+                        HandleSelectedDeviceRemoved();
+                    try { DeviceListChanged?.Invoke(_sdl.EnumerateControllers(), deviceEvents.SelectedDeviceRemoved); }
+                    catch { }
+                }
                 ForwardPendingRumble();
 
                 bool output = _requestedEnabled && _virtual.IsConnected;
@@ -339,8 +342,7 @@ public sealed class TuningEngine : IDisposable
         {
             // Each cleanup is independent: one failing native call must not skip the rest.
             _requestedEnabled = false;
-            if (_virtual.IsConnected)
-                TryCleanup(() => _virtual.Submit(XboxOutputState.Empty), ref failure);
+            StopVirtualOutput();
             if (initialized)
                 TryCleanup(() => _sdl.SendRumble(0, 0), ref failure);
             TryCleanup(_virtual.Disconnect, ref failure);
@@ -351,8 +353,6 @@ public sealed class TuningEngine : IDisposable
             if (!restore.Completed)
                 failure ??= new InvalidOperationException(restore.Failure ?? "HidHide recovery remains pending.");
             _virtualUserIndex = -1;
-            if (rumbleSubscribed)
-                TryCleanup(() => _virtual.RumbleReceived -= OnRumbleReceived, ref failure);
             if (timingStarted)
                 TryCleanup(_dependencies.EndNativeTiming, ref failure);
             TryCleanup(_sdl.Dispose, ref failure);
@@ -369,6 +369,51 @@ public sealed class TuningEngine : IDisposable
         catch (Exception ex) { failure ??= ex; }
     }
 
+    private void StartRumbleEpoch()
+    {
+        int epoch = _rumbleMailbox.BeginEpoch();
+        Action<byte, byte> handler = (large, small) => _rumbleMailbox.Publish(epoch, large, small);
+        _rumbleHandler = handler;
+        _virtual.RumbleReceived += handler;
+    }
+
+    private void StopVirtualOutput()
+    {
+        _rumbleMailbox.BeginEpoch();
+        if (_rumbleHandler is not null)
+        {
+            try { _virtual.RumbleReceived -= _rumbleHandler; } catch { }
+            _rumbleHandler = null;
+        }
+
+        // Stop the physical motors before the input handle is closed or replaced.
+        try { _sdl.SendRumble(0, 0); } catch { }
+        if (_virtual.IsConnected)
+        {
+            try { _virtual.Submit(XboxOutputState.Empty); } catch { }
+            try { _virtual.Disconnect(); } catch { }
+        }
+        _virtualUserIndex = -1;
+    }
+
+    private void HandleSelectedDeviceRemoved()
+    {
+        StopVirtualOutput();
+        RecoveryResult restore;
+        try { restore = _hidHide.Restore(); }
+        catch (Exception ex) { restore = new RecoveryResult(false, 1, ex.Message); }
+        _hideActive = _hidHide.IsHiding;
+        _hideFailure = restore.Completed ? null : restore.Failure ?? "HidHide recovery remains pending.";
+        _hideConfiguredDevice = 0;
+        _hideUnavailable = false;
+        try { _sdl.CloseDevice(); } catch { }
+        _selectedDevice = 0;
+        _selectedName = null;
+        _deviceIsGamepad = true;
+        _selectedIsXInput = false;
+        RaiseStatus();
+    }
+
     private void EnableInternal()
     {
         _requestedEnabled = true;
@@ -379,12 +424,7 @@ public sealed class TuningEngine : IDisposable
     private void DisableInternal()
     {
         _requestedEnabled = false;
-        if (_virtual.IsConnected)
-        {
-            try { _virtual.Submit(XboxOutputState.Empty); } catch { }
-        }
-        try { _sdl.SendRumble(0, 0); } catch { }
-        try { _virtual.Disconnect(); } catch { }
+        StopVirtualOutput();
         RecoveryResult restore;
         try { restore = _hidHide.Restore(); }
         catch (Exception ex) { restore = new RecoveryResult(false, 1, ex.Message); }
@@ -400,8 +440,7 @@ public sealed class TuningEngine : IDisposable
     {
         if (!_requestedEnabled || !_sdl.HasOpenDevice)
         {
-            if (_virtual.IsConnected)
-                try { _virtual.Disconnect(); } catch (Exception ex) { _threadFailure ??= ex; }
+            StopVirtualOutput();
             RecoveryResult restore;
             try { restore = _hidHide.Restore(); }
             catch (Exception ex) { restore = new RecoveryResult(false, 1, ex.Message); }
@@ -416,10 +455,7 @@ public sealed class TuningEngine : IDisposable
         if (_virtual.IsConnected && _hideActive && _hideConfiguredDevice == _selectedDevice)
             return;
 
-        if (_virtual.IsConnected)
-        {
-            try { _virtual.Disconnect(); } catch (Exception ex) { _threadFailure ??= ex; }
-        }
+        StopVirtualOutput();
 
         // A prior virtual-driver connection failure should not mask the result of this fresh attempt.
         if (_driverMissing)
@@ -452,6 +488,7 @@ public sealed class TuningEngine : IDisposable
         try
         {
             _virtual.Connect();
+            StartRumbleEpoch();
             _driverMissing = false;
             _threadFailure = null;
             _hideUnavailable = false;
@@ -461,7 +498,7 @@ public sealed class TuningEngine : IDisposable
         }
         catch (Exception ex)
         {
-            try { _virtual.Disconnect(); } catch (Exception cleanup) { _threadFailure ??= cleanup; }
+            StopVirtualOutput();
             RecoveryResult restore;
             try { restore = _hidHide.Restore(); }
             catch (Exception cleanup) { restore = new RecoveryResult(false, 1, cleanup.Message); }
@@ -474,20 +511,12 @@ public sealed class TuningEngine : IDisposable
         }
     }
 
-    private void OnRumbleReceived(byte large, byte small)
-    {
-        int packed = (large << 8) | small;
-        Interlocked.Exchange(ref _pendingRumble, packed);
-        _wake.Set();
-    }
-
     private void ForwardPendingRumble()
     {
-        int packed = Interlocked.Exchange(ref _pendingRumble, -1);
-        if (packed < 0) return;
+        if (!_rumbleMailbox.TryTake(out byte large, out byte small)) return;
         // 바이트(0..255) → SDL ushort(0..65535) 스케일(×257).
-        ushort low = (ushort)(((packed >> 8) & 0xFF) * 257);
-        ushort high = (ushort)((packed & 0xFF) * 257);
+        ushort low = (ushort)(large * 257);
+        ushort high = (ushort)(small * 257);
         _sdl.SendRumble(low, high);
     }
 

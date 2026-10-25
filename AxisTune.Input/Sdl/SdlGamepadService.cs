@@ -37,6 +37,33 @@ public sealed unsafe class SdlGamepadService : IDisposable
         (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT, XboxButton.DpadRight),
     };
 
+    private static readonly SDL_EventType[] DisabledJoystickEvents =
+    [
+        SDL_EventType.SDL_EVENT_JOYSTICK_AXIS_MOTION,
+        SDL_EventType.SDL_EVENT_JOYSTICK_BALL_MOTION,
+        SDL_EventType.SDL_EVENT_JOYSTICK_BATTERY_UPDATED,
+        SDL_EventType.SDL_EVENT_JOYSTICK_BUTTON_DOWN,
+        SDL_EventType.SDL_EVENT_JOYSTICK_BUTTON_UP,
+        SDL_EventType.SDL_EVENT_JOYSTICK_HAT_MOTION,
+        SDL_EventType.SDL_EVENT_JOYSTICK_UPDATE_COMPLETE,
+    ];
+
+    private static readonly SDL_EventType[] DisabledGamepadEvents =
+    [
+        SDL_EventType.SDL_EVENT_GAMEPAD_AXIS_MOTION,
+        SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_DOWN,
+        SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_UP,
+        SDL_EventType.SDL_EVENT_GAMEPAD_CAPSENSE_RELEASE,
+        SDL_EventType.SDL_EVENT_GAMEPAD_CAPSENSE_TOUCH,
+        SDL_EventType.SDL_EVENT_GAMEPAD_REMAPPED,
+        SDL_EventType.SDL_EVENT_GAMEPAD_SENSOR_UPDATE,
+        SDL_EventType.SDL_EVENT_GAMEPAD_STEAM_HANDLE_UPDATED,
+        SDL_EventType.SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN,
+        SDL_EventType.SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION,
+        SDL_EventType.SDL_EVENT_GAMEPAD_TOUCHPAD_UP,
+        SDL_EventType.SDL_EVENT_GAMEPAD_UPDATE_COMPLETE,
+    ];
+
     private readonly object _rumbleSync = new();
     private SDL_Gamepad* _gamepad;
     private SDL_Joystick* _joystick;
@@ -71,6 +98,16 @@ public sealed unsafe class SdlGamepadService : IDisposable
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_GAMEPAD))
             return false;
 
+        foreach (var eventType in DisabledJoystickEvents)
+            SDL_SetEventEnabled(eventType, false);
+        foreach (var eventType in DisabledGamepadEvents)
+            SDL_SetEventEnabled(eventType, false);
+        SDL_SetEventEnabled(SDL_EventType.SDL_EVENT_JOYSTICK_ADDED, true);
+        SDL_SetEventEnabled(SDL_EventType.SDL_EVENT_JOYSTICK_REMOVED, true);
+        SDL_SetEventEnabled(SDL_EventType.SDL_EVENT_GAMEPAD_ADDED, true);
+        SDL_SetEventEnabled(SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED, true);
+        SDL_FlushEvents(SDL_EventType.SDL_EVENT_JOYSTICK_ADDED, SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED);
+
         _initialized = true;
         return true;
     }
@@ -80,6 +117,35 @@ public sealed unsafe class SdlGamepadService : IDisposable
     {
         SDL_UpdateGamepads();
         SDL_UpdateJoysticks();
+    }
+
+    /// <summary>Drain only the coalescible add/remove notifications; input events are disabled.</summary>
+    public DeviceEventBatch PollDeviceEvents(uint selectedInstanceId)
+    {
+        bool changed = false;
+        bool selectedRemoved = false;
+        SDL_Event evt = default;
+        while (SDL_PollEvent(&evt))
+        {
+            var type = (SDL_EventType)evt.type;
+            switch (type)
+            {
+                case SDL_EventType.SDL_EVENT_JOYSTICK_ADDED:
+                case SDL_EventType.SDL_EVENT_GAMEPAD_ADDED:
+                    changed = true;
+                    break;
+                case SDL_EventType.SDL_EVENT_JOYSTICK_REMOVED:
+                    changed = true;
+                    selectedRemoved |= selectedInstanceId != 0 && (uint)evt.jdevice.which == selectedInstanceId;
+                    break;
+                case SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED:
+                    changed = true;
+                    selectedRemoved |= selectedInstanceId != 0 && (uint)evt.gdevice.which == selectedInstanceId;
+                    break;
+            }
+        }
+
+        return new DeviceEventBatch(changed, selectedRemoved);
     }
 
     /// <summary>
@@ -231,6 +297,8 @@ public sealed unsafe class SdlGamepadService : IDisposable
         CloseGamepad();
         CloseJoystick();
     }
+
+    public void CloseDevice() => CloseAll();
 
     private static float Norm(short v)
     {

@@ -13,6 +13,7 @@ public partial class DeviceItemViewModel : ObservableObject
         Name = device.Name;
         Kind = device.Kind;
         IsGamepad = device.IsGamepad;
+        DevicePath = device.DevicePath;
     }
 
     public uint InstanceId { get; }
@@ -21,6 +22,7 @@ public partial class DeviceItemViewModel : ObservableObject
 
     /// <summary>SDL이 표준 게임패드로 인식했는지(false면 수동 매핑 필요).</summary>
     public bool IsGamepad { get; }
+    public string? DevicePath { get; }
 
     public string KindLabel => Localizer.Instance.Get(Kind switch
     {

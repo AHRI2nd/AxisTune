@@ -20,8 +20,8 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | F10 | Enable before device selection does not reconcile output | 02 | Enable/select/reconnect state tests | CodeVerified | this commit; see git log |
 | F11 | Raw joystick handle remains open after automatic-mode switch | 07 | Mode-switch handle ownership tests; physical controller | Blocked | this commit; see git log |
 | F12 | Xbox 360 VID/PID filter hides physical controller | 07 | Virtual-device ancestry/identity tests; Xbox 360 hardware | Blocked | this commit; see git log |
-| F13 | Hotplug can select stale or ambiguous device | 08 | Hotplug/identity/ambiguous-selection tests; USB/BT/Joy-Con | Open | pending |
-| F14 | Rumble remains active across disable/disconnect | 08 | Rumble epoch and zero-before-close tests; device validation | Open | pending |
+| F13 | Hotplug can select stale or ambiguous device | 08 | Hotplug/identity/ambiguous-selection tests; USB/BT/Joy-Con | HardwarePending | this commit; see git log |
+| F14 | Rumble remains active across disable/disconnect | 08 | Rumble epoch and zero-before-close tests; device validation | HardwarePending | this commit; see git log |
 | F15 | Structurally invalid but parseable profile can crash startup | 10 | Null/limit/schema/migration validation tests | Open | pending |
 | F16 | Non-atomic settings persistence and lost exit flush | 12 | Atomic replace/failure/exit debounce tests | Open | pending |
 | F17 | Stale mapping capture can overwrite active profile | 09 | Capture generation/profile-switch race tests | Open | pending |
@@ -61,8 +61,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | 05 | `fix: authenticate and protect staged driver packages` | this commit; see git log | Release build 0 warnings/0 errors; focused DriverPackageSecurityTests 3/3. Removed the dynamic latest-release download and installer launch path; both buttons open fixed vendor release URLs. No unverified package is staged, so the replacement window is eliminated. Actual pinned package provenance remains unresolved and in-app installation stays disabled. |
 | 06 | `fix: expose verified driver releases without installer execution` | this commit; see git log | Release build 0 warnings/0 errors. DriverInstallationTests added but the runner again could not load unsigned AxisTune.App.Tests.dll under the local Code Integrity policy (0x800711C7); no tests are claimed as passed. UI now exposes one official release-page action per driver and no install subprocess or false completion state. |
 | 07 | `fix: enforce one input mode and identify virtual devices safely` | this commit; see git log | Release build 0 warnings/0 errors. VirtualDeviceIdentityTests added; focused attempt failed to load AxisTune.Output.dll under Code Integrity (0x800711C7), so tests are not claimed as passed. Device-path/parent hardware-ID identity work is enumeration-only; physical Xbox 360 and hot-plug matrix remain for Task 23. |
-| 07 | `fix: enforce one input mode and identify virtual devices safely` | pending | Input handle and identity tests; controller evidence later. |
-| 08 | `fix: reconcile hotplug selection and stop stale rumble` | pending | Hotplug and rumble tests; USB/BT/Joy-Con checks later. |
+| 08 | `fix: reconcile hotplug selection and stop stale rumble` | this commit; see git log | Release build 0 warnings/0 errors; focused device lifecycle and rumble tests 8/8. USB/BT/Joy-Con and physical rumble evidence remains for Task 23. |
 | 09 | `fix: scope binding capture to the active mapping session` | pending | Capture generation tests. |
 | 10 | `fix: validate profile documents before runtime loading` | pending | Schema, limits, corruption and migration tests. |
 | 11 | `fix: enforce axis invariants and calibrate raw mappings` | pending | Axis, curve and raw calibration boundary tests. |

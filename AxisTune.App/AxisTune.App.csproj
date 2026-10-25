@@ -38,5 +38,6 @@
     <ProjectReference Include="..\AxisTune.Core\AxisTune.Core.csproj" />
     <ProjectReference Include="..\AxisTune.Input\AxisTune.Input.csproj" />
     <ProjectReference Include="..\AxisTune.Output\AxisTune.Output.csproj" />
+    <InternalsVisibleTo Include="AxisTune.App.Tests" />
   </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AxisTune.App.Services;
 using AxisTune.Core.Controls;
 using AxisTune.Input.Sdl;
@@ -113,6 +114,44 @@ public sealed class EngineLifecycleTests
         Assert.True(engine.Status.HidHideActive);
     }
 
+    [Fact]
+    public void SelectedDeviceRemoval_DisconnectsOutputAndPreservesEnableRequest()
+    {
+        var input = new FakeInput();
+        var output = new FakeOutput();
+        var hide = new FakeHide();
+        using var engine = CreateEngine(input, output, hide);
+        StartSelectedAndEnabled(engine, input, output);
+
+        input.ReportDeviceEvents(selectedRemoved: true);
+
+        Assert.True(SpinWait.SpinUntil(() => engine.Status.State == EngineState.NoDevice, TimeSpan.FromSeconds(2)));
+        Assert.True(engine.Status.RequestedEnabled);
+        Assert.False(engine.Status.OutputConnected);
+        Assert.False(output.IsConnected);
+        Assert.True(input.CloseDeviceCount > 0);
+        Assert.True(hide.RestoreCount > 0);
+    }
+
+    [Fact]
+    public void OldRumbleCallback_AfterDisableDoesNotReachNewInputLifetime()
+    {
+        var input = new FakeInput();
+        var output = new FakeOutput();
+        using var engine = CreateEngine(input, output);
+        StartSelectedAndEnabled(engine, input, output);
+        var staleCallback = output.CaptureRumbleCallback();
+
+        engine.RequestSetEnabled(false);
+        Assert.True(SpinWait.SpinUntil(() => !engine.Status.RequestedEnabled && !output.IsConnected, TimeSpan.FromSeconds(2)));
+        while (input.RumbleCommands.TryDequeue(out _)) { }
+
+        staleCallback?.Invoke(255, 255);
+        Assert.False(SpinWait.SpinUntil(
+            () => input.RumbleCommands.Any(command => command.Low != 0 || command.High != 0),
+            TimeSpan.FromMilliseconds(100)));
+    }
+
     private static TuningEngine CreateEngine(FakeInput input, FakeOutput output, FakeHide? hide = null)
         => new(new EngineDependencies(input, output, hide ?? new FakeHide(), static () => { }, static () => { }));
 
@@ -132,6 +171,7 @@ public sealed class EngineLifecycleTests
         private int _initializedOnce;
         private int _updatedOnce;
         private bool _open;
+        private int _nextDeviceEvents;
 
         public int InitializationFailuresRemaining { get; set; }
         public bool ThrowOnRead { get; set; }
@@ -142,6 +182,8 @@ public sealed class EngineLifecycleTests
         public ManualResetEventSlim UpdateEntered { get; } = new(false);
         public ManualResetEventSlim ReleaseUpdate { get; } = new(false);
         public ManualResetEventSlim ReleaseRead { get; } = new(false);
+        public ConcurrentQueue<(ushort Low, ushort High)> RumbleCommands { get; } = new();
+        public int CloseDeviceCount { get; private set; }
         public bool HasOpenDevice => _open;
         public bool HasOpenJoystick => false;
 
@@ -166,9 +208,17 @@ public sealed class EngineLifecycleTests
             }
         }
 
+        public DeviceEventBatch PollDeviceEvents(uint selectedInstanceId)
+        {
+            int events = Interlocked.Exchange(ref _nextDeviceEvents, 0);
+            return new((events & 1) != 0, (events & 2) != 0);
+        }
+        public void ReportDeviceEvents(bool selectedRemoved)
+            => Interlocked.Exchange(ref _nextDeviceEvents, selectedRemoved ? 3 : 1);
         public IReadOnlyList<DetectedGamepad> EnumerateControllers() => [];
         public bool OpenGamepad(uint instanceId) { _open = true; return true; }
         public bool OpenJoystick(uint instanceId) { _open = true; return true; }
+        public void CloseDevice() { CloseDeviceCount++; _open = false; }
         public bool ReadState(ref XboxOutputState state)
         {
             if (BlockRead) ReleaseRead.Wait();
@@ -181,7 +231,7 @@ public sealed class EngineLifecycleTests
             => isXInput
                 ? new HideTargetResolution(HideTargetStatus.Unsupported, [])
                 : new HideTargetResolution(HideTargetStatus.Supported, ["HID\\TEST\\COL01"]);
-        public void SendRumble(ushort lowFrequency, ushort highFrequency) { }
+        public void SendRumble(ushort lowFrequency, ushort highFrequency) => RumbleCommands.Enqueue((lowFrequency, highFrequency));
         public void Dispose() { DisposeCount++; Initialized = false; _open = false; }
     }
 
@@ -192,6 +242,7 @@ public sealed class EngineLifecycleTests
         public bool ThrowAfterConnect { get; set; }
         public bool ThrowOnSubmit { get; set; }
         public int DisconnectCount { get; private set; }
+        public Action<byte, byte>? CaptureRumbleCallback() => RumbleReceived;
         public void Connect()
         {
             IsConnected = true;

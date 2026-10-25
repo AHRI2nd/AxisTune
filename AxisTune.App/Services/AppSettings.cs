@@ -29,6 +29,9 @@ public sealed class AppSettings
 
     public string? LastDeviceName { get; set; }
 
+    /// <summary>Strong PnP interface path hint for reconnect; instance ID is session-scoped only.</summary>
+    public string? LastDevicePath { get; set; }
+
     /// <summary>마지막 창 크기(DIP). null이면 기본값 사용.</summary>
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }

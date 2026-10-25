@@ -120,6 +120,7 @@ public partial class MainViewModel : ObservableObject
         _suppressToggle = false;
 
         _engine.StatusChanged += OnEngineStatusChanged;
+        _engine.DeviceListChanged += OnDeviceListChanged;
         Localizer.Instance.LanguageChanged += OnLanguageChanged;
 
         SelectedTabIndex = settings.LastTab; // 마지막 탭 복원(게임패드 라이브 프리뷰 재개 포함)
@@ -372,12 +373,18 @@ public partial class MainViewModel : ObservableObject
     public void RefreshDevices()
     {
         _engine.RequestEnumerate(list =>
-            Dispatcher.UIThread.Post(() => PopulateDevices(list)));
+            Dispatcher.UIThread.Post(() => PopulateDevices(list, isHotPlug: false)));
     }
 
-    private void PopulateDevices(IReadOnlyList<DetectedGamepad> list)
+    private void OnDeviceListChanged(IReadOnlyList<DetectedGamepad> list, bool selectedDeviceRemoved)
+        => Dispatcher.UIThread.Post(() => PopulateDevices(list, isHotPlug: true, selectedDeviceRemoved));
+
+    private void PopulateDevices(IReadOnlyList<DetectedGamepad> list, bool isHotPlug, bool selectedDeviceRemoved = false)
     {
-        uint? keepId = SelectedDevice?.InstanceId ?? _settings.LastDeviceInstanceId;
+        uint? keepId = selectedDeviceRemoved ? null : SelectedDevice?.InstanceId;
+        string? keepPath = selectedDeviceRemoved
+            ? _settings.LastDevicePath
+            : SelectedDevice?.DevicePath ?? _settings.LastDevicePath;
 
         Devices.Clear();
         DeviceItemViewModel? toSelect = null;
@@ -385,13 +392,21 @@ public partial class MainViewModel : ObservableObject
         {
             var item = new DeviceItemViewModel(d);
             Devices.Add(item);
-            if (keepId.HasValue && d.InstanceId == keepId.Value)
+            if (!selectedDeviceRemoved && keepId.HasValue && d.InstanceId == keepId.Value)
                 toSelect = item;
         }
 
-        toSelect ??= Devices.Count > 0 ? Devices[0] : null;
-        if (toSelect is not null)
-            SelectedDevice = toSelect;
+        if (toSelect is null && !string.IsNullOrWhiteSpace(keepPath))
+        {
+            var pathMatch = DeviceSelectionPolicy.FindUniquePathMatch(list, keepPath);
+            if (pathMatch is not null)
+                toSelect = Devices.FirstOrDefault(item => item.InstanceId == pathMatch.InstanceId);
+        }
+
+        if (toSelect is null && !isHotPlug && Devices.Count > 0)
+            toSelect = Devices[0];
+
+        SelectedDevice = toSelect;
     }
 
     partial void OnSelectedDeviceChanged(DeviceItemViewModel? value)
@@ -406,6 +421,7 @@ public partial class MainViewModel : ObservableObject
             isLikelyXInput: value.Kind == GamepadKind.Xbox);
         _settings.LastDeviceInstanceId = value.InstanceId;
         _settings.LastDeviceName = value.Name;
+        _settings.LastDevicePath = value.DevicePath;
         SettingsStore.Save(_settings);
     }
 
