@@ -44,7 +44,12 @@ public sealed class TuningEngine : IDisposable
     private uint _selectedDevice;
     private string? _selectedName;
     private bool _deviceIsGamepad = true;
+    private bool _selectedLikelyXInput;
+    private bool _selectedIsXInput;
     private bool _hideActive; // 원본이 실제로 다른 앱에 숨겨졌는지
+    private bool _hideUnavailable;
+    private string? _hideFailure;
+    private uint _hideConfiguredDevice;
     private int _virtualUserIndex = -1; // 가상 패드의 XInput 슬롯(미보고 시 -1)
     private uint _loopTick;
 
@@ -157,12 +162,21 @@ public sealed class TuningEngine : IDisposable
     public void RequestEnumerate(Action<IReadOnlyList<DetectedGamepad>> callback)
         => Post(() => callback(_sdl.EnumerateControllers()));
 
-    public void RequestSelectDevice(uint instanceId, string deviceName, bool isGamepad, Action<bool> callback)
+    public void RequestSelectDevice(uint instanceId, string deviceName, bool isGamepad, Action<bool> callback, bool isLikelyXInput = false)
         => Post(() =>
         {
+            if (_selectedDevice != instanceId && _virtual.IsConnected)
+            {
+                try { _virtual.Submit(XboxOutputState.Empty); } catch { }
+                try { _virtual.Disconnect(); } catch { }
+                _virtualUserIndex = -1;
+            }
             _selectedDevice = instanceId;
             _selectedName = deviceName;
             _deviceIsGamepad = isGamepad;
+            _selectedLikelyXInput = isLikelyXInput;
+            _selectedIsXInput = isLikelyXInput;
+            _hideConfiguredDevice = 0;
             bool ok = OpenSelectedInternal();
             ReconcileOutputState();
             callback(ok);
@@ -176,10 +190,17 @@ public sealed class TuningEngine : IDisposable
             bool wasManual = _mapping is not null;
             _mapping = mapping;
             bool nowManual = mapping is not null;
+            _selectedIsXInput = !nowManual && _selectedLikelyXInput;
             // 모드(게임패드↔조이스틱)가 달라지면 재오픈 필요.
             if (wasManual != nowManual && _selectedDevice != 0)
             {
+                if (_virtual.IsConnected)
+                {
+                    try { _virtual.Submit(XboxOutputState.Empty); } catch { }
+                    try { _virtual.Disconnect(); } catch { }
+                }
                 OpenSelectedInternal();
+                _hideConfiguredDevice = 0;
                 ReconcileOutputState();
             }
             RaiseStatus();
@@ -323,8 +344,12 @@ public sealed class TuningEngine : IDisposable
             if (initialized)
                 TryCleanup(() => _sdl.SendRumble(0, 0), ref failure);
             TryCleanup(_virtual.Disconnect, ref failure);
-            TryCleanup(_hidHide.Restore, ref failure);
-            _hideActive = false;
+            RecoveryResult restore;
+            try { restore = _hidHide.Restore(); }
+            catch (Exception ex) { restore = new RecoveryResult(false, 1, ex.Message); }
+            _hideActive = _hidHide.IsHiding;
+            if (!restore.Completed)
+                failure ??= new InvalidOperationException(restore.Failure ?? "HidHide recovery remains pending.");
             _virtualUserIndex = -1;
             if (rumbleSubscribed)
                 TryCleanup(() => _virtual.RumbleReceived -= OnRumbleReceived, ref failure);
@@ -360,8 +385,13 @@ public sealed class TuningEngine : IDisposable
         }
         try { _sdl.SendRumble(0, 0); } catch { }
         try { _virtual.Disconnect(); } catch { }
-        try { _hidHide.Restore(); } catch { }
-        _hideActive = false;
+        RecoveryResult restore;
+        try { restore = _hidHide.Restore(); }
+        catch (Exception ex) { restore = new RecoveryResult(false, 1, ex.Message); }
+        _hideActive = _hidHide.IsHiding;
+        _hideUnavailable = false;
+        _hideFailure = restore.Completed ? null : restore.Failure ?? "HidHide recovery remains pending.";
+        _hideConfiguredDevice = 0;
         _virtualUserIndex = -1;
         RaiseStatus();
     }
@@ -372,49 +402,76 @@ public sealed class TuningEngine : IDisposable
         {
             if (_virtual.IsConnected)
                 try { _virtual.Disconnect(); } catch (Exception ex) { _threadFailure ??= ex; }
-            try { _hidHide.Restore(); } catch (Exception ex) { _threadFailure ??= ex; }
-            _hideActive = false;
+            RecoveryResult restore;
+            try { restore = _hidHide.Restore(); }
+            catch (Exception ex) { restore = new RecoveryResult(false, 1, ex.Message); }
+            _hideActive = _hidHide.IsHiding;
+            _hideUnavailable = false;
+            _hideFailure = restore.Completed ? null : restore.Failure ?? "HidHide recovery remains pending.";
+            _hideConfiguredDevice = 0;
             _virtualUserIndex = -1;
             return;
         }
 
-        if (!_virtual.IsConnected)
+        if (_virtual.IsConnected && _hideActive && _hideConfiguredDevice == _selectedDevice)
+            return;
+
+        if (_virtual.IsConnected)
         {
-            try
-            {
-                _virtual.Connect();
-                _driverMissing = false;
-                _threadFailure = null;
-            }
-            catch (Exception ex)
-            {
-                try { _virtual.Disconnect(); } catch (Exception cleanup) { _threadFailure ??= cleanup; }
-                _driverMissing = true;
-                _threadFailure = ex;
-                try { _hidHide.Restore(); } catch (Exception cleanup) { _threadFailure ??= cleanup; }
-                _hideActive = false;
-                RaiseStatus($"Virtual controller connection failed: {ex.Message}");
-                return;
-            }
+            try { _virtual.Disconnect(); } catch (Exception ex) { _threadFailure ??= ex; }
         }
 
-        ReapplyHide();
-    }
+        // A prior virtual-driver connection failure should not mask the result of this fresh attempt.
+        if (_driverMissing)
+        {
+            _driverMissing = false;
+            _threadFailure = null;
+        }
 
-    /// <summary>현재 선택 장치를 HidHide로 숨기고 앱을 화이트리스트에 등록.</summary>
-    private void ReapplyHide()
-    {
+        var resolution = _sdl.ResolveHideTargets(_selectedIsXInput);
+        HideApplyResult hideResult;
+        try { hideResult = _hidHide.ConfigureHide(Environment.ProcessPath ?? string.Empty, resolution); }
+        catch (Exception ex) { hideResult = new HideApplyResult(HideApplyStatus.Failed, ex.Message); }
+        _hideActive = _hidHide.IsHiding;
+        if (hideResult.Status != HideApplyStatus.Configured || !_hideActive)
+        {
+            RecoveryResult restore;
+            try { restore = _hidHide.Restore(); }
+            catch (Exception ex) { restore = new RecoveryResult(false, 1, ex.Message); }
+            _hideActive = _hidHide.IsHiding;
+            _hideUnavailable = true;
+            _hideFailure = CombineFailure(
+                hideResult.Failure ?? "HidHide did not confirm the requested device configuration.",
+                restore.Completed ? null : restore.Failure ?? "HidHide recovery remains pending.");
+            _hideConfiguredDevice = 0;
+            _virtualUserIndex = -1;
+            RaiseStatus(_hideFailure);
+            return;
+        }
+
         try
         {
-            _hidHide.Restore(); // 이전 숨김 해제 후 재적용
-            string exe = Environment.ProcessPath ?? "";
-            _hidHide.EnsureWhitelisted(exe);
-            var targets = DeviceLocator.ResolveHideTargets(_sdl.GetOpenDevicePath());
-            if (targets.Count > 0)
-                _hidHide.HideInstances(targets);
+            _virtual.Connect();
+            _driverMissing = false;
+            _threadFailure = null;
+            _hideUnavailable = false;
+            _hideFailure = null;
+            _hideConfiguredDevice = _selectedDevice;
+            _virtualUserIndex = -1;
         }
-        catch { /* 숨김 실패는 치명적이지 않음(출력은 계속) */ }
-        _hideActive = _hidHide.IsHiding;
+        catch (Exception ex)
+        {
+            try { _virtual.Disconnect(); } catch (Exception cleanup) { _threadFailure ??= cleanup; }
+            RecoveryResult restore;
+            try { restore = _hidHide.Restore(); }
+            catch (Exception cleanup) { restore = new RecoveryResult(false, 1, cleanup.Message); }
+            _hideActive = _hidHide.IsHiding;
+            _hideFailure = restore.Completed ? null : restore.Failure ?? "HidHide recovery remains pending.";
+            _hideConfiguredDevice = 0;
+            _driverMissing = true;
+            _threadFailure = ex;
+            RaiseStatus($"Virtual controller connection failed: {ex.Message}");
+        }
     }
 
     private void OnRumbleReceived(byte large, byte small)
@@ -536,28 +593,28 @@ public sealed class TuningEngine : IDisposable
         else if (_threadFailure is not null) state = EngineState.Faulted;
         else if (!_requestedEnabled) state = EngineState.Disabled;
         else if (!_sdl.HasOpenDevice) state = EngineState.NoDevice;
+        else if (_hideUnavailable) state = EngineState.HideUnavailable;
         else if (_virtual.IsConnected) state = EngineState.Active;
         else state = EngineState.Faulted;
 
-        // 동작 중인데 원본을 숨기지 못한 경우(주로 XInput 컨트롤러) 경고 키를 전달(UI에서 현지화).
-        if (message is null && state == EngineState.Active && !_hideActive)
-        {
-            message = _hidHide.IsInstalled ? "Warn_HideFailedXInput" : "Warn_HideFailedNoHidHide";
-        }
+        if (message is null && _hideFailure is not null) message = _hideFailure;
 
         var status = new EngineStatus(
             state,
             _selectedName,
-            HidHideActive: _requestedEnabled && _hideActive,
+            HidHideActive: _hideActive && _hidHide.IsHiding,
             message,
             VirtualUserIndex: _virtualUserIndex,
             RequestedEnabled: _requestedEnabled,
             InputAttached: _sdl.HasOpenDevice,
             OutputConnected: _virtual.IsConnected,
-            Failure: _threadFailure?.Message);
+            Failure: _hideFailure ?? _threadFailure?.Message);
         lock (_statusSync) _status = status;
         try { StatusChanged?.Invoke(status); } catch { }
     }
+
+    private static string CombineFailure(string primary, string? recovery)
+        => string.IsNullOrWhiteSpace(recovery) ? primary : $"{primary} {recovery}";
 
     public void Dispose()
     {

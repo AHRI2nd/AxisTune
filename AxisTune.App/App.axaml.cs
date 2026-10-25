@@ -145,6 +145,7 @@ public partial class App : Application
             EngineState.NoDevice => "TrayState_NoDevice",
             EngineState.DriverMissing => "TrayState_DriverMissing",
             EngineState.Faulted => "TrayState_EngineFailure",
+            EngineState.HideUnavailable => "TrayState_HideUnavailable",
             _ => "TrayState_Disabled",
         });
         _trayIcon.ToolTipText = loc.Format("Tray_Tip", label);

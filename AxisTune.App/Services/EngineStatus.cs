@@ -17,6 +17,9 @@ public enum EngineState
 
     /// <summary>엔진 초기화 또는 입력/출력 처리에 실패.</summary>
     Faulted,
+
+    /// <summary>원본 입력을 안전하게 숨길 수 없어 가상 출력을 차단.</summary>
+    HideUnavailable,
 }
 
 public enum EngineStopStatus

@@ -1,8 +1,8 @@
 # AxisTune
 
-A Windows app that reads any controller (Xbox / PlayStation / Switch Joy-Con and more), **refines**
-stick & trigger input with adjustable input ranges, deadzones, and response curves, then outputs a
-clean **virtual Xbox 360 controller** — so games only ever see the processed input.
+A Windows app that reads supported controllers (Xbox / PlayStation / Switch Joy-Con and more),
+**refines** stick & trigger input with adjustable ranges, deadzones, and response curves, then can
+output a **virtual Xbox 360 controller** when AxisTune can verify its configured input-hiding targets.
 
 Built with **.NET 10 + Avalonia**, **SDL3** (input), and **ViGEmBus + HidHide** (virtual output &
 device hiding).
@@ -45,8 +45,9 @@ Start-Process "AxisTune.App\bin\Release\net10.0-windows\AxisTune.exe" -Verb RunA
 ```powershell
 dotnet test
 ```
-Then verify end-to-end with a gamepad tester (e.g. https://hardwaretester.com/gamepad or `joy.cpl`):
-the virtual Xbox 360 pad should appear and mirror your input, while the physical device is hidden.
+Then verify end-to-end with a gamepad tester (e.g. https://hardwaretester.com/gamepad or `joy.cpl`).
+The app reports the virtual slot only after output connects and keeps virtual output off when it cannot
+verify a safe HidHide configuration.
 
 ## Project structure
 
@@ -69,11 +70,12 @@ See [.github/workflows/build-installer.yml](.github/workflows/build-installer.ym
 
 ## Limitations
 
-- **XInput controllers can't be hidden.** HidHide only hides HID/DirectInput devices. A controller
-  that presents itself as an Xbox/XInput device cannot be hidden from XInput games, so its raw input
-  may still reach them (causing double input). Workaround: switch the controller to **DInput mode**
-  (then it's a HID device and hiding works), or use a per-game XInput proxy. This is an inherent
-  HidHide limitation — reWASD avoids it with its own (signed) kernel driver.
+- HidHide configuration and a device-list read-back do not prove that every game API is blocked.
+  DirectInput currently targets only the selected HID interface; parent USB/Bluetooth nodes are not
+  hidden because they can affect unrelated functions or devices. Xbox/XInput devices remain unsupported
+  for virtual output unless their related XUSB/base nodes can be verified by the installed driver
+  inventory. Raw Input and device-stack recreation can still expose physical input to some applications.
+  AxisTune therefore leaves virtual output off when it cannot confirm its safe target configuration.
 
 ## License / drivers
 

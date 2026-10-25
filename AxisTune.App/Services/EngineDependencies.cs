@@ -18,6 +18,7 @@ public interface IEngineInput : IDisposable
     bool ReadState(ref XboxOutputState state);
     bool ReadRawState(RawJoystickState state);
     string? GetOpenDevicePath();
+    HideTargetResolution ResolveHideTargets(bool isXInput);
     void SendRumble(ushort lowFrequency, ushort highFrequency);
 }
 
@@ -37,9 +38,8 @@ public interface IEngineHideController
 {
     bool IsInstalled { get; }
     bool IsHiding { get; }
-    void Restore();
-    void EnsureWhitelisted(string executablePath);
-    void HideInstances(IReadOnlyList<string> instanceIds);
+    RecoveryResult Restore();
+    HideApplyResult ConfigureHide(string executablePath, HideTargetResolution resolution);
 }
 
 /// <summary>Injectable native/service boundaries for deterministic engine lifecycle tests.</summary>
@@ -83,6 +83,8 @@ internal sealed class SdlEngineInput : IEngineInput
     public bool ReadState(ref XboxOutputState state) => _service.ReadState(ref state);
     public bool ReadRawState(RawJoystickState state) => _service.ReadRawState(state);
     public string? GetOpenDevicePath() => _service.GetOpenDevicePath();
+    public HideTargetResolution ResolveHideTargets(bool isXInput)
+        => DeviceLocator.ResolveHideTargets(_service.GetOpenDevicePath(), isXInput);
     public void SendRumble(ushort lowFrequency, ushort highFrequency) => _service.SendRumble(lowFrequency, highFrequency);
     public void Dispose() => _service.Dispose();
 }
@@ -105,7 +107,7 @@ internal sealed class HidHideEngineController : IEngineHideController
     private readonly HidHideController _controller = new();
     public bool IsInstalled => _controller.IsInstalled;
     public bool IsHiding => _controller.IsHiding;
-    public void Restore() => _controller.Restore();
-    public void EnsureWhitelisted(string executablePath) => _controller.EnsureWhitelisted(executablePath);
-    public void HideInstances(IReadOnlyList<string> instanceIds) => _controller.HideInstances(instanceIds);
+    public RecoveryResult Restore() => _controller.Restore();
+    public HideApplyResult ConfigureHide(string executablePath, HideTargetResolution resolution)
+        => _controller.ConfigureHide(executablePath, resolution);
 }

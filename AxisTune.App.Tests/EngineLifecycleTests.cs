@@ -1,6 +1,7 @@
 using AxisTune.App.Services;
 using AxisTune.Core.Controls;
 using AxisTune.Input.Sdl;
+using AxisTune.Output.HidHide;
 
 namespace AxisTune.App.Tests;
 
@@ -97,6 +98,21 @@ public sealed class EngineLifecycleTests
         Assert.Equal(EngineStopStatus.Completed, engine.Stop(TimeSpan.FromSeconds(2)).Status);
     }
 
+    [Fact]
+    public void Shutdown_ReportsPendingHidHideRecovery()
+    {
+        var input = new FakeInput();
+        var hide = new FakeHide { RestoreResult = new RecoveryResult(false, 1, "recovery pending") };
+        using var engine = CreateEngine(input, new FakeOutput(), hide);
+        engine.Start();
+
+        var stop = engine.Stop(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(EngineStopStatus.Completed, stop.Status);
+        Assert.Contains("recovery pending", engine.Status.Failure);
+        Assert.True(engine.Status.HidHideActive);
+    }
+
     private static TuningEngine CreateEngine(FakeInput input, FakeOutput output, FakeHide? hide = null)
         => new(new EngineDependencies(input, output, hide ?? new FakeHide(), static () => { }, static () => { }));
 
@@ -160,7 +176,11 @@ public sealed class EngineLifecycleTests
             return true;
         }
         public bool ReadRawState(RawJoystickState state) => true;
-        public string? GetOpenDevicePath() => "test-device";
+        public string? GetOpenDevicePath() => @"\\?\HID#TEST";
+        public HideTargetResolution ResolveHideTargets(bool isXInput)
+            => isXInput
+                ? new HideTargetResolution(HideTargetStatus.Unsupported, [])
+                : new HideTargetResolution(HideTargetStatus.Supported, ["HID\\TEST\\COL01"]);
         public void SendRumble(ushort lowFrequency, ushort highFrequency) { }
         public void Dispose() { DisposeCount++; Initialized = false; _open = false; }
     }
@@ -191,8 +211,18 @@ public sealed class EngineLifecycleTests
         public bool IsInstalled => true;
         public bool IsHiding { get; private set; }
         public int RestoreCount { get; private set; }
-        public void Restore() { RestoreCount++; IsHiding = false; }
-        public void EnsureWhitelisted(string executablePath) { }
-        public void HideInstances(IReadOnlyList<string> instanceIds) => IsHiding = instanceIds.Count > 0;
+        public RecoveryResult Restore()
+        {
+            RestoreCount++;
+            if (RestoreResult.Completed) IsHiding = false;
+            else IsHiding = true;
+            return RestoreResult;
+        }
+        public RecoveryResult RestoreResult { get; set; } = RecoveryResult.Success;
+        public HideApplyResult ConfigureHide(string executablePath, HideTargetResolution resolution)
+        {
+            IsHiding = resolution.Status == HideTargetStatus.Supported && resolution.InstanceIds.Count > 0;
+            return IsHiding ? new HideApplyResult(HideApplyStatus.Configured) : new HideApplyResult(HideApplyStatus.Unsupported);
+        }
     }
 }

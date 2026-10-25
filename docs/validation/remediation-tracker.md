@@ -13,8 +13,8 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | F03 | Process-name shutdown and installer cleanup behavior | 02, 13, 15 | Exact process identity, timeout, recovery tests; uninstall VM | Open | pending |
 | F04 | HidHide shared active state ownership | 03 | Ownership/recovery unit tests; shared-driver VM | HardwarePending | this commit; see git log |
 | F05 | HidHide restoration failures and lost durable state | 03, 15 | Journal failure/restart/multi-session tests; VM ACL validation | HardwarePending | this commit; see git log |
-| F06 | Unscoped parent-device hiding | 04 | Device ancestry/class/container filtering tests; hardware matrix | Open | pending |
-| F07 | Virtual output starts despite hide failure or false status | 04 | Fail-closed state tests; actual game/API validation | Open | pending |
+| F06 | Unscoped parent-device hiding | 04 | Device ancestry/class/container filtering tests; hardware matrix | Blocked | this commit; see git log |
+| F07 | Virtual output starts despite hide failure or false status | 04 | Fail-closed state tests; actual game/API validation | Blocked | this commit; see git log |
 | F08 | Engine initialization and worker exception lifecycle | 02 | Fault-injection lifecycle tests | CodeVerified | this commit; see git log |
 | F09 | Engine stop timeout and premature resource disposal | 02, 15 | Stop timeout/handle lifetime tests; maintenance integration | Open | pending |
 | F10 | Enable before device selection does not reconcile output | 02 | Enable/select/reconnect state tests | CodeVerified | this commit; see git log |
@@ -39,7 +39,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | ID | Risk/evidence gap | Planned task(s) | Required verification | Status | Commit |
 |---|---|---:|---|---|---|
 | G01 | ViGEm lifecycle, native updater, provenance and compatibility | 05, 22, 23 | Exact shipped version, official provenance, signatures/hashes, lifecycle/advisory review | Open | pending |
-| G02 | README makes an overbroad XInput claim | 04, 22, 23 | Claim tied to supported APIs and observed per-device behavior | Open | pending |
+| G02 | README makes an overbroad XInput claim | 04, 22, 23 | Claim tied to supported APIs and observed per-device behavior | Blocked | this commit; see git log |
 | G03 | Framework-dependent install may lack required runtime | 16, 23 | Runtime-absent clean VM detects prerequisite and follows documented flow | Open | pending |
 | G04 | App, installer and uninstaller are unsigned | 22, 23 | Signer, timestamp, chain and artifact hash verification; otherwise release remains unsigned/blocked | Open | pending |
 | G05 | Fixed IPC names and ACL/peer identity are unverified | 03, 13, 15, 21 | Identity, ACL, process peer and cross-integrity VM tests | Open | pending |
@@ -57,8 +57,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | 01 | `docs: establish remediation baseline and issue traceability` | this commit; see git log | Baseline commands and tracker scope recorded in this commit. |
 | 02 | `fix: make engine lifecycle and shutdown state reliable` | this commit; see git log | Release build 0 warnings/0 errors; engine tests 6/6; full suite 37/37. Physical drivers and device shutdown remain for later validation. |
 | 03 | `fix: preserve HidHide ownership and durable recovery state` | this commit; see git log | Release build 0 warnings/0 errors; HidHide ownership tests 8/8; full suite 45/45. Elevated ProgramData ACL and cross-user/session VM validation remain pending. |
-| 03 | `fix: preserve HidHide ownership and durable recovery state` | pending | Fake/store tests; protected ACL and multi-session VM evidence later. |
-| 04 | `fix: restrict hide targets and gate unhidden virtual output` | pending | Target/fail-closed tests; game/API behavior later. |
+| 04 | `fix: restrict hide targets and gate unhidden virtual output` | this commit; see git log | Release build 0 warnings/0 errors. xUnit discovery ran, but execution was blocked: Core.Tests.dll and dependent AxisTune.Output.dll failed Windows Code Integrity Enterprise signing-level checks (events 3033/3077, policy {0283ac0f-fff1-49ae-ada1-8a933130cad6}); App.Tests reported 27 failures / 0 passes because its test methods could not load AxisTune.Output.dll. No feature tests are considered passed. Exact HID-only targets, fail-closed output, and pending recovery state are implemented; game/API and controller validation remains for Task 23. |
 | 05 | `fix: authenticate and protect staged driver packages` | pending | Package and staging tests; integrity-level VM evidence later. |
 | 06 | `fix: await driver installations and report exact outcomes` | pending | Installer lifecycle tests and clean VM. |
 | 07 | `fix: enforce one input mode and identify virtual devices safely` | pending | Input handle and identity tests; controller evidence later. |
@@ -79,3 +78,5 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | 22 | `build: document dependencies and verify signed distribution artifacts` | pending | Provenance, license and signing result; certificate availability may block signing. |
 | 23 | `test: record Windows installation controller and performance validation` | pending | Same-revision clean VM, hardware, UI and sustained performance evidence. |
 | 24 | `docs: close audit findings with verified remediation evidence` | pending | Fresh whole-branch review and per-finding evidence; unresolved items remain open. |
+
+Task 04 ruling: do not offer duplicate raw-input opt-in because it conflicts with the user's processed-only input requirement. Xbox/XInput remains fail-closed unless a future supported inventory proves the exact related nodes; this may limit output support for some Xbox devices.

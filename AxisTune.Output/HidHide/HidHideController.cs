@@ -54,7 +54,15 @@ public sealed class HidHideController
             try
             {
                 var record = _store.Load();
-                return record is not null && (record.RequestedBlockedIds.Length > 0 || record.OwnedBlockedIds.Length > 0);
+                if (record is null || !_backend.IsActive)
+                    return false;
+
+                var blocked = _backend.BlockedInstanceIds;
+                if (record.RequestedBlockedIds.Length > 0)
+                    return record.RequestedBlockedIds.All(id => blocked.Contains(id, StringComparer.OrdinalIgnoreCase));
+
+                // Restore clears the request but retains ownership for entries that could not be removed.
+                return record.OwnedBlockedIds.Any(id => blocked.Contains(id, StringComparer.OrdinalIgnoreCase));
             }
             catch { return false; }
         }
@@ -64,21 +72,46 @@ public sealed class HidHideController
     /// 앱 실행 파일을 화이트리스트에 등록(중복 방지). 등록된 앱은 숨겨진 장치를
     /// 계속 볼 수 있으므로 SDL 입력 읽기가 유지된다.
     /// </summary>
-    public void EnsureWhitelisted(string applicationPath)
+    public HideApplyResult ConfigureHide(string applicationPath, HideTargetResolution resolution)
     {
-        _recovery.EnsureWhitelisted(applicationPath);
-    }
+        if (resolution.Status == HideTargetStatus.Unsupported || resolution.InstanceIds.Count == 0)
+            return new HideApplyResult(HideApplyStatus.Unsupported, resolution.Reason ?? "No safe hide targets were identified.");
 
-    /// <summary>지정한 instance id들을 숨기고 숨김 기능을 활성화한다.</summary>
-    public void HideInstances(IReadOnlyList<string> instanceIds)
-    {
-        _recovery.HideInstances(instanceIds);
+        try
+        {
+            var previous = _recovery.Restore();
+            if (!previous.Completed)
+                return new HideApplyResult(HideApplyStatus.Failed, previous.Failure ?? "Previous HidHide entries could not be restored.");
+            _recovery.EnsureWhitelisted(applicationPath);
+            _recovery.HideInstances(resolution.InstanceIds);
+            bool applicationAllowed = _backend.ApplicationPaths.Contains(applicationPath, StringComparer.OrdinalIgnoreCase);
+            bool targetsApplied = resolution.InstanceIds.All(id => _backend.BlockedInstanceIds.Contains(id, StringComparer.OrdinalIgnoreCase));
+            if (!_backend.IsActive || !applicationAllowed || !targetsApplied)
+            {
+                var cleanup = _recovery.Restore();
+                string? failure = cleanup.Completed
+                    ? "HidHide read-back did not match the requested configuration."
+                    : cleanup.Failure ?? "HidHide read-back failed and recovery remains pending.";
+                return new HideApplyResult(HideApplyStatus.Failed, failure);
+            }
+            return new HideApplyResult(HideApplyStatus.Configured);
+        }
+        catch (Exception ex)
+        {
+            RecoveryResult recovery;
+            try { recovery = _recovery.Restore(); }
+            catch (Exception cleanup) { recovery = new RecoveryResult(false, 1, cleanup.Message); }
+            string failure = recovery.Completed || string.IsNullOrWhiteSpace(recovery.Failure)
+                ? ex.Message
+                : $"{ex.Message} Recovery remains pending: {recovery.Failure}";
+            return new HideApplyResult(HideApplyStatus.Failed, failure);
+        }
     }
 
     /// <summary>이 세션에서 숨긴 장치를 복원하고 숨김 기능을 비활성화한다.</summary>
-    public void Restore()
+    public RecoveryResult Restore()
     {
-        _recovery.Restore();
+        return _recovery.Restore();
     }
 }
 

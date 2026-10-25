@@ -155,6 +155,58 @@ public sealed class HidHideOwnershipTests
         }
     }
 
+    [Fact]
+    public void ConfigureHide_RequiresDriverReadBackOfAllowlistTargetsAndActiveState()
+    {
+        var backend = new FakeHidHide();
+        var session = TestSession("session-a");
+        var store = new MemoryRecoveryStore().For(session);
+        var controller = new HidHideController(backend, store, Install, session);
+
+        var result = controller.ConfigureHide("C:\\AxisTune\\AxisTune.exe",
+            new HideTargetResolution(HideTargetStatus.Supported, ["device-a"]));
+
+        Assert.Equal(HideApplyStatus.Configured, result.Status);
+        Assert.True(controller.IsHiding);
+        Assert.True(backend.IsActive);
+        Assert.Contains("device-a", backend.Blocked);
+    }
+
+    [Fact]
+    public void ConfigureHide_ReturnsFailedWhenDriverSilentlyDropsTarget()
+    {
+        var backend = new FakeHidHide { IgnoreAddedBlockedIds = true };
+        var session = TestSession("session-a");
+        var store = new MemoryRecoveryStore().For(session);
+        var controller = new HidHideController(backend, store, Install, session);
+
+        var result = controller.ConfigureHide("C:\\AxisTune\\AxisTune.exe",
+            new HideTargetResolution(HideTargetStatus.Supported, ["device-a"]));
+
+        Assert.Equal(HideApplyStatus.Failed, result.Status);
+        Assert.False(controller.IsHiding);
+        Assert.False(backend.IsActive);
+    }
+
+    [Fact]
+    public void IsHiding_RemainsTrueWhenRestoreCannotRemoveOwnedTarget()
+    {
+        var backend = new FakeHidHide();
+        var session = TestSession("session-a");
+        var store = new MemoryRecoveryStore().For(session);
+        var controller = new HidHideController(backend, store, Install, session);
+        var configured = controller.ConfigureHide("C:\\AxisTune\\AxisTune.exe",
+            new HideTargetResolution(HideTargetStatus.Supported, ["device-a"]));
+        Assert.Equal(HideApplyStatus.Configured, configured.Status);
+
+        backend.FailRemoveBlocked = true;
+        var restore = controller.Restore();
+
+        Assert.False(restore.Completed);
+        Assert.Contains("device-a", backend.Blocked);
+        Assert.True(controller.IsHiding);
+    }
+
     private static RecoveryCoordinator Create(MemoryRecoveryStore store, FakeHidHide backend, string sessionId)
     {
         var session = TestSession(sessionId);
@@ -217,13 +269,14 @@ public sealed class HidHideOwnershipTests
         public HashSet<string> Applications { get; } = new(StringComparer.OrdinalIgnoreCase);
         public bool FailRemoveBlocked { get; set; }
         public string? FailAddBlockedValue { get; set; }
+        public bool IgnoreAddedBlockedIds { get; set; }
         public IReadOnlyList<string> BlockedInstanceIds => Blocked.ToArray();
         public IReadOnlyList<string> ApplicationPaths => Applications.ToArray();
         public void AddBlockedInstanceId(string instanceId)
         {
             if (string.Equals(FailAddBlockedValue, instanceId, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("blocked-list addition failed");
-            Blocked.Add(instanceId);
+            if (!IgnoreAddedBlockedIds) Blocked.Add(instanceId);
         }
         public void RemoveBlockedInstanceId(string instanceId)
         {

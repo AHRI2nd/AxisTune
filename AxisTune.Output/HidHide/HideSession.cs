@@ -66,3 +66,13 @@ public sealed record RecoveryResult(bool Completed, int PendingEntries = 0, stri
 {
     public static RecoveryResult Success { get; } = new(true);
 }
+
+public enum HideApplyStatus
+{
+    Unsupported,
+    Failed,
+    Configured,
+}
+
+/// <summary>Configured confirms HidHide list/active read-back, not that every game API is blocked.</summary>
+public sealed record HideApplyResult(HideApplyStatus Status, string? Failure = null);

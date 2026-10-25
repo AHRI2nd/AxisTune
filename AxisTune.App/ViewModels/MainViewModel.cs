@@ -402,7 +402,8 @@ public partial class MainViewModel : ObservableObject
         if (!value.IsGamepad && !ManualMappingEnabled)
             ManualMappingEnabled = true;
 
-        _engine.RequestSelectDevice(value.InstanceId, value.Name, value.IsGamepad, _ => { });
+        _engine.RequestSelectDevice(value.InstanceId, value.Name, value.IsGamepad, _ => { },
+            isLikelyXInput: value.Kind == GamepadKind.Xbox);
         _settings.LastDeviceInstanceId = value.InstanceId;
         _settings.LastDeviceName = value.Name;
         SettingsStore.Save(_settings);
@@ -552,6 +553,7 @@ public partial class MainViewModel : ObservableObject
             EngineState.NoDevice => ("Status_NoDevice", "#FF9F0A"),
             EngineState.DriverMissing => ("Status_DriverMissing", "#FF3B30"),
             EngineState.Faulted => ("Status_EngineFailure", "#FF3B30"),
+            EngineState.HideUnavailable => ("Status_HideUnavailable", "#FF3B30"),
             _ => ("Status_Disabled", "#9AA0A6"),
         };
         StatusText = loc.Get(textKey);
