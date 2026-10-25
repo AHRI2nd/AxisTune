@@ -11,8 +11,8 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | F01 | Driver package publisher/version/hash verification | 05, 06 | Package allowlist, signature/hash and protected staging tests; Windows VM | Open | pending |
 | F02 | Temporary installer file replacement window | 05, 06 | Protected path and same-file identity tests; integrity-level VM | Open | pending |
 | F03 | Process-name shutdown and installer cleanup behavior | 02, 13, 15 | Exact process identity, timeout, recovery tests; uninstall VM | Open | pending |
-| F04 | HidHide shared active state ownership | 03 | Ownership/recovery unit tests; shared-driver VM | Open | pending |
-| F05 | HidHide restoration failures and lost durable state | 03, 15 | Journal failure/restart/multi-session tests; VM ACL validation | Open | pending |
+| F04 | HidHide shared active state ownership | 03 | Ownership/recovery unit tests; shared-driver VM | HardwarePending | this commit; see git log |
+| F05 | HidHide restoration failures and lost durable state | 03, 15 | Journal failure/restart/multi-session tests; VM ACL validation | HardwarePending | this commit; see git log |
 | F06 | Unscoped parent-device hiding | 04 | Device ancestry/class/container filtering tests; hardware matrix | Open | pending |
 | F07 | Virtual output starts despite hide failure or false status | 04 | Fail-closed state tests; actual game/API validation | Open | pending |
 | F08 | Engine initialization and worker exception lifecycle | 02 | Fault-injection lifecycle tests | CodeVerified | this commit; see git log |
@@ -56,6 +56,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 |---:|---|---|---|
 | 01 | `docs: establish remediation baseline and issue traceability` | this commit; see git log | Baseline commands and tracker scope recorded in this commit. |
 | 02 | `fix: make engine lifecycle and shutdown state reliable` | this commit; see git log | Release build 0 warnings/0 errors; engine tests 6/6; full suite 37/37. Physical drivers and device shutdown remain for later validation. |
+| 03 | `fix: preserve HidHide ownership and durable recovery state` | this commit; see git log | Release build 0 warnings/0 errors; HidHide ownership tests 8/8; full suite 45/45. Elevated ProgramData ACL and cross-user/session VM validation remain pending. |
 | 03 | `fix: preserve HidHide ownership and durable recovery state` | pending | Fake/store tests; protected ACL and multi-session VM evidence later. |
 | 04 | `fix: restrict hide targets and gate unhidden virtual output` | pending | Target/fail-closed tests; game/API behavior later. |
 | 05 | `fix: authenticate and protect staged driver packages` | pending | Package and staging tests; integrity-level VM evidence later. |

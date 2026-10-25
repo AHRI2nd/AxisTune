@@ -8,23 +8,57 @@ namespace AxisTune.Output.HidHide;
 /// </summary>
 public sealed class HidHideController
 {
-    private readonly HidHideControlService _service = new();
-    private readonly List<string> _hidden = new();
+    private readonly IHideDeviceBackend _backend;
+    private readonly IHideRecoveryStore _store;
+    private readonly RecoveryCoordinator _recovery;
+
+    public HidHideController()
+    {
+        var service = new HidHideControlService();
+        _backend = new HidHideServiceBackend(service);
+        var install = InstallationIdentity.Current();
+        var session = SessionIdentity.Current();
+        _store = new FileHideRecoveryStore(install, session);
+        _recovery = new RecoveryCoordinator(_store, _backend, install, session);
+        try { RecoveryStatus = _recovery.Recover(install, session: null); }
+        catch (Exception ex) { RecoveryStatus = new RecoveryResult(false, 1, ex.Message); }
+    }
+
+    public HidHideController(IHideDeviceBackend backend, IHideRecoveryStore store, InstallationIdentity install, SessionIdentity session)
+    {
+        _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _recovery = new RecoveryCoordinator(store, backend, install, session);
+        RecoveryStatus = RecoveryResult.Success;
+    }
+
+    public RecoveryResult RecoveryStatus { get; }
 
     /// <summary>HidHide 드라이버 설치 여부.</summary>
     public bool IsInstalled
     {
-        get { try { return _service.IsInstalled; } catch { return false; } }
+        get { try { return _backend.IsInstalled; } catch { return false; } }
     }
 
     /// <summary>드라이버가 정상 동작 가능한 상태인지.</summary>
     public bool IsOperational
     {
-        get { try { return _service.IsOperational; } catch { return false; } }
+        get { try { return _backend.IsOperational; } catch { return false; } }
     }
 
     /// <summary>이 세션에서 실제로 숨긴 장치가 있는지(=원본이 다른 앱에 숨겨졌는지).</summary>
-    public bool IsHiding => _hidden.Count > 0;
+    public bool IsHiding
+    {
+        get
+        {
+            try
+            {
+                var record = _store.Load();
+                return record is not null && (record.RequestedBlockedIds.Length > 0 || record.OwnedBlockedIds.Length > 0);
+            }
+            catch { return false; }
+        }
+    }
 
     /// <summary>
     /// 앱 실행 파일을 화이트리스트에 등록(중복 방지). 등록된 앱은 숨겨진 장치를
@@ -32,47 +66,31 @@ public sealed class HidHideController
     /// </summary>
     public void EnsureWhitelisted(string applicationPath)
     {
-        if (string.IsNullOrWhiteSpace(applicationPath)) return;
-
-        foreach (var existing in _service.ApplicationPaths)
-        {
-            if (string.Equals(existing, applicationPath, StringComparison.OrdinalIgnoreCase))
-                return;
-        }
-        _service.AddApplicationPath(applicationPath, throwIfInvalid: false);
+        _recovery.EnsureWhitelisted(applicationPath);
     }
 
     /// <summary>지정한 instance id들을 숨기고 숨김 기능을 활성화한다.</summary>
     public void HideInstances(IReadOnlyList<string> instanceIds)
     {
-        foreach (var id in instanceIds)
-        {
-            _service.AddBlockedInstanceId(id);
-            _hidden.Add(id);
-        }
-        if (_hidden.Count > 0)
-            _service.IsActive = true;
+        _recovery.HideInstances(instanceIds);
     }
 
     /// <summary>이 세션에서 숨긴 장치를 복원하고 숨김 기능을 비활성화한다.</summary>
     public void Restore()
     {
-        try
-        {
-            foreach (var id in _hidden)
-            {
-                try { _service.RemoveBlockedInstanceId(id); }
-                catch { /* 개별 항목 실패는 무시 */ }
-            }
-            _service.IsActive = false;
-        }
-        catch
-        {
-            // 드라이버가 사라졌거나 접근 불가 — 복원 실패는 치명적이지 않음.
-        }
-        finally
-        {
-            _hidden.Clear();
-        }
+        _recovery.Restore();
     }
+}
+
+internal sealed class HidHideServiceBackend(HidHideControlService service) : IHideDeviceBackend
+{
+    public bool IsInstalled => service.IsInstalled;
+    public bool IsOperational => service.IsOperational;
+    public bool IsActive { get => service.IsActive; set => service.IsActive = value; }
+    public IReadOnlyList<string> BlockedInstanceIds => service.BlockedInstanceIds.ToArray();
+    public IReadOnlyList<string> ApplicationPaths => service.ApplicationPaths.ToArray();
+    public void AddBlockedInstanceId(string instanceId) => service.AddBlockedInstanceId(instanceId);
+    public void RemoveBlockedInstanceId(string instanceId) => service.RemoveBlockedInstanceId(instanceId);
+    public void AddApplicationPath(string path) => service.AddApplicationPath(path, throwIfInvalid: false);
+    public void RemoveApplicationPath(string path) => service.RemoveApplicationPath(path);
 }
