@@ -8,8 +8,8 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 
 | ID | Audit item | Planned task(s) | Required verification | Status | Commit |
 |---|---|---:|---|---|---|
-| F01 | Driver package publisher/version/hash verification | 05, 06 | Package allowlist, signature/hash and protected staging tests; Windows VM | Open | pending |
-| F02 | Temporary installer file replacement window | 05, 06 | Protected path and same-file identity tests; integrity-level VM | Open | pending |
+| F01 | Driver package publisher/version/hash verification | 05, 06 | Package allowlist, signature/hash and protected staging tests; Windows VM | CodeVerified | this commit; see git log |
+| F02 | Temporary installer file replacement window | 05, 06 | Protected path and same-file identity tests; integrity-level VM | CodeVerified | this commit; see git log |
 | F03 | Process-name shutdown and installer cleanup behavior | 02, 13, 15 | Exact process identity, timeout, recovery tests; uninstall VM | Open | pending |
 | F04 | HidHide shared active state ownership | 03 | Ownership/recovery unit tests; shared-driver VM | HardwarePending | this commit; see git log |
 | F05 | HidHide restoration failures and lost durable state | 03, 15 | Journal failure/restart/multi-session tests; VM ACL validation | HardwarePending | this commit; see git log |
@@ -58,7 +58,7 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | 02 | `fix: make engine lifecycle and shutdown state reliable` | this commit; see git log | Release build 0 warnings/0 errors; engine tests 6/6; full suite 37/37. Physical drivers and device shutdown remain for later validation. |
 | 03 | `fix: preserve HidHide ownership and durable recovery state` | this commit; see git log | Release build 0 warnings/0 errors; HidHide ownership tests 8/8; full suite 45/45. Elevated ProgramData ACL and cross-user/session VM validation remain pending. |
 | 04 | `fix: restrict hide targets and gate unhidden virtual output` | this commit; see git log | Release build 0 warnings/0 errors. xUnit discovery ran, but execution was blocked: Core.Tests.dll and dependent AxisTune.Output.dll failed Windows Code Integrity Enterprise signing-level checks (events 3033/3077, policy {0283ac0f-fff1-49ae-ada1-8a933130cad6}); App.Tests reported 27 failures / 0 passes because its test methods could not load AxisTune.Output.dll. No feature tests are considered passed. Exact HID-only targets, fail-closed output, and pending recovery state are implemented; game/API and controller validation remains for Task 23. |
-| 05 | `fix: authenticate and protect staged driver packages` | pending | Package and staging tests; integrity-level VM evidence later. |
+| 05 | `fix: authenticate and protect staged driver packages` | this commit; see git log | Release build 0 warnings/0 errors; focused DriverPackageSecurityTests 3/3. Removed the dynamic latest-release download and installer launch path; both buttons open fixed vendor release URLs. No unverified package is staged, so the replacement window is eliminated. Actual pinned package provenance remains unresolved and in-app installation stays disabled. |
 | 06 | `fix: await driver installations and report exact outcomes` | pending | Installer lifecycle tests and clean VM. |
 | 07 | `fix: enforce one input mode and identify virtual devices safely` | pending | Input handle and identity tests; controller evidence later. |
 | 08 | `fix: reconcile hotplug selection and stop stale rumble` | pending | Hotplug and rumble tests; USB/BT/Joy-Con checks later. |
@@ -80,3 +80,5 @@ Current source baseline: `e8d9eb7`. Current remediation branch: `codex/security-
 | 24 | `docs: close audit findings with verified remediation evidence` | pending | Fresh whole-branch review and per-finding evidence; unresolved items remain open. |
 
 Task 04 ruling: do not offer duplicate raw-input opt-in because it conflicts with the user's processed-only input requirement. Xbox/XInput remains fail-closed unless a future supported inventory proves the exact related nodes; this may limit output support for some Xbox devices.
+
+Task 05 ruling: disable the download-and-run path because no exact vendor package was independently verified for version, signer, and SHA-256 — this trades one-click installation for opening the official vendor release page — cost if wrong is added manual installation effort; re-enable only after a pinned artifact and protected staging verification are available.

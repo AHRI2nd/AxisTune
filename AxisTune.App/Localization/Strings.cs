@@ -109,7 +109,7 @@ internal static class Strings
         ["Diagram_AxisToEdit"] = "편집할 축",
 
         // 드라이버 탭
-        ["Drv_Intro"] = "AxisTune는 두 개의 오픈소스 드라이버(Nefarius)를 사용합니다. 아래 [설치]를 누르면 공식 릴리스를 받아 설치 프로그램을 실행합니다. 설치 후 재부팅이 필요할 수 있습니다.",
+        ["Drv_Intro"] = "AxisTune는 두 개의 오픈소스 드라이버(Nefarius)를 사용합니다. 검증된 설치 파일이 준비되기 전까지 [설치]를 누르면 공식 릴리스 페이지가 열립니다. 설치 후 재부팅이 필요할 수 있습니다.",
         ["Drv_Install"] = "설치",
         ["Drv_DownloadPage"] = "다운로드 페이지",
         ["Drv_Footer"] = "설치 상태가 '설치됨'으로 바뀌지 않으면 재부팅 후 앱을 다시 실행하세요.",
@@ -257,7 +257,7 @@ internal static class Strings
         ["Diagram_AxisToEdit"] = "Axis to edit",
 
         // Drivers tab
-        ["Drv_Intro"] = "AxisTune uses two open-source drivers (Nefarius). Click [Install] below to download the official release and run its installer. A reboot may be required afterward.",
+        ["Drv_Intro"] = "AxisTune uses two open-source drivers (Nefarius). Until an installer is independently verified, [Install] opens the official release page. A reboot may be required afterward.",
         ["Drv_Install"] = "Install",
         ["Drv_DownloadPage"] = "Download page",
         ["Drv_Footer"] = "If the status doesn't change to 'Installed', reboot and relaunch the app.",

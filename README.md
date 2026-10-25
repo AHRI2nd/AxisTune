@@ -19,7 +19,7 @@ device hiding).
 - **Background operation**: closing the window minimizes to tray; tray → Exit fully quits and
   restores drivers.
 - **Run at startup** (optional), **rumble pass-through** (game → virtual → physical).
-- **In-app driver installer** for ViGEmBus / HidHide, with download-page fallback.
+- **Official driver release links** for ViGEmBus / HidHide. AxisTune does not download or launch driver packages until an exact version, publisher, and SHA-256 are independently verified.
 - **English / Korean** UI.
 
 ## Requirements
